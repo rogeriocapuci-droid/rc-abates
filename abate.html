@@ -209,6 +209,8 @@ input[type="date"] { flex: 1 1 150px; min-width: 0; min-height: 50px; padding: 0
 .chk:has(input:checked) { border-color: var(--accent-text); background: var(--accent-soft); color: var(--accent-text); }
 .chk:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .lrow .lemb { color: var(--amber); font-weight: 600; }
+.lrow .sm b { font-weight: 700; color: var(--ink); }
+.lrow .lemb b.rb { color: #b3261e; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
 .lot.t0 { background: color-mix(in srgb, var(--surface) 55%, var(--bg)); }
 .lot.t1 { background: var(--sunk); }
 .lot { padding: 11px; border-radius: 20px; border: 1px solid var(--line); }
@@ -362,7 +364,7 @@ input[type="date"] { flex: 1 1 0; }
   var $ = function (s, r) { return (r || document).querySelector(s); };
 
   var CATS = { boi: ['boi', 'bois', 'Boi'], vaca: ['vaca', 'vacas', 'Vaca'], novilha: ['novilha', 'novilhas', 'Novilha'], touro: ['touro', 'touros', 'Touro'] };
-  var LEMB = [['prec', 'Precoce'], ['brin', 'Brincos'], ['pvf', 'Peso vivo fazenda'], ['pvg', 'Peso vivo frigorífico'], ['pm', 'Peso morto']];
+  var LEMB = [['prec', 'Precoce'], ['brin', 'Retirar Brinco'], ['pvf', 'Peso vivo fazenda'], ['pvg', 'Peso vivo frigorífico'], ['pm', 'Peso morto']];
   var OBS_PADRAO = '', OBS_ANTIGA = 'contagem do precoce conforme planilha do SIF';
 
   /* ---------- utilidades ---------- */
@@ -523,7 +525,7 @@ input[type="date"] { flex: 1 1 0; }
     if (k.pctFrig != null) L.push('% Frigorífico: ' + f2(k.pctFrig) + '%');
     if (k.difMed != null) {
       var dm = Math.round(k.difMed * 100) / 100;
-      L.push('Resultado: *' + (dm > 0 ? 'Lucro ' : dm < 0 ? 'Prejuízo ' : 'Sem diferença ') + (dm !== 0 ? signed(dm, f2) + ' kg/cab' : '0,00 kg/cab') + '*');
+      L.push('Resultado: *' + (dm > 0 ? 'Lucro ' : dm < 0 ? 'Prejuízo ' : 'Sem diferença ') + (dm !== 0 ? signed(dm, f2) + ' kg/cab' : '0,00 kg/cab') + (valorDif(l, k) != null ? ' - ' + brl(valorDif(l, k)) : '') + '*');
     }
     if (k.si != null && k.sf != null) L.push('Sequência: ' + k.si + ' a ' + k.sf);
     if (l.lem && l.lem.prec && k.pctPrec != null) L.push('Precoce: ' + k.prec + ' de ' + k.q + ' = ' + f2(k.pctPrec) + '%' + (k.isPrec ? ' (precoce)' : ' (não é precoce)'));
@@ -556,6 +558,11 @@ input[type="date"] { flex: 1 1 0; }
     bezLines(l, k, L);
     return L;
   }
+  /* Valor do resultado: kg a mais/menos no lote ÷ 15 = @ × preço de venda ao frigorífico. */
+  function valorDif(l, k) {
+    var pv = num(l.pvend);
+    return k.difKg != null && pv != null ? Math.round(k.difKg / 15 * pv * 100) / 100 : null;
+  }
   /* Resultado do lote: carcaças reais menos o esperado (peso da fazenda x rendimento esperado). */
   function resultChip(l, full) {
     var k = calc(l);
@@ -563,7 +570,7 @@ input[type="date"] { flex: 1 1 0; }
     var d = Math.round(k.difMed * 100) / 100;
     if (d === 0) return '<span class="chip">Sem diferença</span>';
     var win = d > 0;
-    return '<span class="chip ' + (win ? 'ok' : 'bad') + '">' + (win ? 'Lucro ' : 'Prejuízo ') + signed(d, f2) + ' kg/cab' + (full ? ' · ' + signed(k.difKg, f2) + ' kg' : '') + '</span>';
+    return '<span class="chip ' + (win ? 'ok' : 'bad') + '">' + (win ? 'Lucro ' : 'Prejuízo ') + signed(d, f2) + ' kg/cab' + (valorDif(l, k) != null ? ' - R$ ' + (valorDif(l, k) < 0 ? '−' : '') + fmtN(Math.abs(valorDif(l, k)), 2, 2) : (full ? ' · ' + signed(k.difKg, f2) + ' kg' : '')) + '</span>';
   }
   /* Lote total do pecuarista (soma das fazendas), por categoria. Só sai quando todas as fazendas da categoria já têm o peso do frigorífico. */
   function totLines(r, cat, ls) {
@@ -704,7 +711,7 @@ input[type="date"] { flex: 1 1 0; }
   }
   function lembLinha(l) {
     var on = LEMB.filter(function (x) { return l.lem && l.lem[x[0]]; }).map(function (x) { return x[1]; });
-    return on.length ? '<span class="sm lemb">Lembrar: ' + esc(on.join(' · ')) + '</span>' : '';
+    return on.length ? '<span class="sm lemb">Lembrete: ' + on.map(function (n) { return n === 'Retirar Brinco' ? '<b class="rb">' + esc(n) + '</b>' : esc(n); }).join(' · ') + '</span>' : '';
   }
   function pendRom() {
     var rc = RCX(); if (!rc || S.loading) return '';
@@ -731,7 +738,15 @@ input[type="date"] { flex: 1 1 0; }
       var lots = r.lotes.map(function (l, i) {
         var k = calc(l), cat = CATS[l.cat];
         var t = (r.lotes.length > 1 ? 'Lote ' + (i + 1) + ' · ' : '') + (k.q ? k.q + ' ' + (k.q === 1 ? cat[0] : cat[1]) : cat[2]);
-        return '<span class="lrow"><span class="t">' + esc(t) + '<span class="sm">' + (k.pfMed != null ? 'Média na fazenda ' + esc(f2(k.pfMed)) + ' kg' : 'Sem peso da fazenda') + '</span>' + '<span class="sm">' + (k.pcMed != null ? 'Média no frigorífico ' + esc(f2(k.pcMed)) + ' kg' : 'Sem peso do frigorífico') + '</span>' + lembLinha(l) + '</span>' + resultChip(l, true) + '</span>';
+        var cur = (l.cur || []).map(function (x) { return String(x || '').trim(); }).filter(Boolean).join(' · ');
+        var ln = function (rot, v) { return '<span class="sm">' + rot + ': <b>' + (v ? esc(v) : '—') + '</b></span>'; };
+        return '<span class="lrow"><span class="t">' + esc(t) +
+          ln('Média fazenda', k.pfMed != null ? f2(k.pfMed) + ' kg' : '') +
+          ln('Média compra', k.espMed != null ? f2(k.espMed) + ' kg' : '') +
+          ln('Média frigorífico', k.pcMed != null ? f2(k.pcMed) + ' kg' : '') +
+          ln('Curral', cur) +
+          ln('Sequencial', k.si != null && k.sf != null ? k.si + ' a ' + k.sf : '') +
+          lembLinha(l) + '</span>' + resultChip(l, true) + '</span>';
       }).join('');
       return '<button type="button" class="card" data-id="' + esc(r.id) + '"' + (S.openId === r.id ? ' aria-current="true"' : '') + '>' +
         (r.frigorifico ? '<span class="frg">' + esc(r.frigorifico) + '</span>' : '') +
