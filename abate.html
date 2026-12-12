@@ -1249,7 +1249,7 @@ input[type="date"] { flex: 1 1 0; }
         if (f === 'pcm') { l.pcm = t.value; touched(); renderEditor(); return; }
         if (f.indexOf('p.') === 0) l.partes[+t.dataset.p][f.slice(2)] = t.value;
         else if (f.indexOf('bez.') === 0) l.bez[f.slice(4)] = t.value;
-        else if (f.indexOf('lem.') === 0) { l.lem[f.slice(4)] = t.checked; if (f === 'lem.prec') { touched(); renderEditor(); return; } }
+        else if (f.indexOf('lem.') === 0) { l.lem[f.slice(4)] = t.checked; var tipos = ['pvf', 'pvg', 'pm']; if (tipos.indexOf(f.slice(4)) >= 0 && t.checked) { tipos.forEach(function (k) { if (k !== f.slice(4)) l.lem[k] = false; }); touched(); renderEditor(); return; } if (f === 'lem.prec') { touched(); renderEditor(); return; } }
         else if (f.indexOf('cur.') === 0) l.cur[+f.slice(4)] = t.value;
         else l[f] = t.value;
       }
@@ -1442,7 +1442,9 @@ input[type="date"] { flex: 1 1 0; }
         if (k.si != null && k.sf != null) seqs.push(k.si + ' a ' + k.sf);
       });
       var ok = ls.length && !semPeso;
-      return { data: r.data, frig: r.frigorifico || '', cab: cab, kg: ok ? Math.round(kg * 100) / 100 : null, venda: ok && !semPreco ? venda : null, preco: precos.length === 1 ? precos[0] : null, currais: currais.join(', '), seqs: seqs.join(', ') };
+      var tipos = ['pvf', 'pvg', 'pm'].filter(function (t) { return ls.some(function (l) { return l.lem && l.lem[t]; }); });
+      var precoce = ls.some(function (l) { return l.lem && l.lem.prec; });
+      return { modo: tipos.length > 1 ? 'misto' : tipos[0] || null, precoce: precoce, data: r.data, frig: r.frigorifico || '', cab: cab, kg: ok ? Math.round(kg * 100) / 100 : null, venda: ok && !semPreco ? venda : null, preco: precos.length === 1 ? precos[0] : null, currais: currais.join(', '), seqs: seqs.join(', ') };
     },
     ligados: function (rid) { return S.all.filter(function (r) { return (r.roms || []).some(function (x) { return x.id === rid; }); }).map(function (r) { return { id: r.id, data: r.data, frigorifico: r.frigorifico }; }); },
     abrir: async function (id) { var r = S.all.find(function (x) { return x.id === id; }); if (!r) return false; await closeEditor(); setTab('dia'); if (S.date !== r.data) await changeDate(r.data); await openRec(id); return true; },

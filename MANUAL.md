@@ -143,3 +143,14 @@ Dentro do acerto, depois da divisão: mostra quanto o mesmo lote daria em peso v
 ## Campos com símbolo e formatação (v35)
 
 Os campos de valor, peso e porcentagem mostram R$, kg ou % e se ajustam ao sair do campo (ex.: 101668,85 vira R$ 101.668,85). A simulação mostra também o desconto médio por cabeça. O PDF não mudou.
+
+## Tipo de venda (v36)
+
+No Abate, **Peso vivo fazenda**, **Peso vivo frigorífico** e **Peso morto** são um ou outro. O marcado já vem no Fechamento (dá para trocar no acerto):
+- Peso vivo fazenda: diferença do acerto + comissão.
+- Peso vivo frigorífico: peso do frigorífico menos 1,5%, menos a fazenda, na arroba. Sem comissão.
+- Peso morto: só a comissão.
+
+Precoce e Retirar Brinco são lembretes. Com Precoce marcado, o acerto ganha um campo para o valor que veio somado no total (vai para o pecuarista).
+
+No peso vivo frigorífico (e na simulação), "O que você perde por cabeça" soma o desconto de 1,5% e a comissão que deixa de receber, os dois em quilos (comissão em R$ ÷ arroba × 15) e em R$.

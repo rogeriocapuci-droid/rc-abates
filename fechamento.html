@@ -104,7 +104,7 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
 
   function telaFinanceiro(es) {
     var d = ler(), hoje = new Date(), atual = hoje.getFullYear() + '-' + ('0' + (hoje.getMonth() + 1)).slice(-2);
-    var todos = es.map(function (e) { var f = d[e.id], c = f && !e.semRend ? conta(e, f) : null; return { e: e, f: f, nome: compradorDe(e, f), mes: mesDe(e), p: c && c.total != null ? parte(c) : null }; });
+    var todos = es.map(function (e) { var f = d[e.id], c = f && (!e.semRend || modoDe(e, f) === 'pm') ? conta(e, f) : null; return { e: e, f: f, nome: compradorDe(e, f), mes: mesDe(e), p: c && c.total != null ? parte(c) : null }; });
     var meses = []; todos.forEach(function (x) { if (meses.indexOf(x.mes) < 0) meses.push(x.mes); });
     if (meses.indexOf(atual) < 0) meses.push(atual);
     meses.sort().reverse();
@@ -130,40 +130,57 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
     }
     if (abertos) h += '<p class="aviso small">' + (abertos === 1 ? '1 embarque deste mês ainda sem resultado' : abertos + ' embarques deste mês ainda sem resultado') + ' (fora da soma).</p>';
     h += fechados.map(function (x) {
-      return '<button type="button" class="card" data-id="' + esc(x.e.id) + '"><b>' + esc(x.e.pec || 'Sem pecuarista') + '</b><br><span class="small muted">' + data((x.e.abate && x.e.abate.data) || x.e.data) + (x.f.contrato ? ' · contrato ' + esc(x.f.contrato) : '') + ' · ' + x.e.cab + ' cab. · ' + esc(x.nome || 'Sem comprador') + '</span><br><span class="small">Comprador recebe <b>' + brl(x.p.total) + '</b> <span class="muted">(comissão ' + brl(x.p.com) + ')</span></span></button>';
+      return '<button type="button" class="card" data-id="' + esc(x.e.id) + '"><b>' + esc(x.e.pec || 'Sem pecuarista') + '</b><br><span class="small muted">' + data((x.e.abate && x.e.abate.data) || x.e.data) + (x.f.contrato ? ' · contrato ' + esc(x.f.contrato) : '') + ' · ' + x.e.cab + ' cab. · ' + MODOS[modoDe(x.e, x.f)] + ' · ' + esc(x.nome || 'Sem comprador') + '</span><br><span class="small">Comprador recebe <b>' + brl(x.p.total) + '</b> <span class="muted">(comissão ' + brl(x.p.com) + ')</span></span></button>';
     }).join('');
     app.innerHTML = h;
     app.onchange = function (ev) { if (ev.target.id === 'mes') { mes = ev.target.value; desenhar(); } };
   }
 
-  /* Regra Zanchetta, peso vivo na fazenda. A comissão é provisória (a confirmar). */
+  /* Tipo de venda (Zanchetta): vem do que foi marcado no Abate e pode ser trocado no acerto.
+     pvf: diferença do acerto + comissão · pvg: peso do frigorífico − 1,5% − fazenda, sem comissão · pm: só comissão.
+     A comissão é provisória (a confirmar). */
+  var MODOS = { pvf: 'Peso vivo fazenda', pvg: 'Peso vivo frigorífico', pm: 'Peso morto' };
+  function modoAbate(e) { var m = e.abate && e.abate.modo; return MODOS[m] ? m : ''; }
+  function modoDe(e, f) { return (f && MODOS[f.modo] && f.modo) || modoAbate(e) || 'pvf'; }
+  function sobraFrig(e, kg) {
+    var arroba = e.carc ? e.bruto * 15 / e.carc : 0, desc = kg * DESC_FRIG / 100, sobra = kg - desc - e.carc;
+    return { arroba: arroba, desc: desc, kg: sobra, valor: r2(sobra / 15 * arroba) };
+  }
   function conta(e, f) {
+    var modo = modoDe(e, f);
     var liq = num(f.liq), kg = num(f.kg) || (e.abate && e.abate.kg) || null, pct = num(f.pct);
     var com = pct == null ? null : r2(e.linhas.reduce(function (a, x) { return a + x.preco * pct / 100 * x.cab; }, 0));
     /* desconto cobrado do pecuarista: reduz o que ele tem a receber, já sem o Funrural/Senar */
     var taxa = e.bruto ? (e.fun + e.sen) / e.bruto : 0;
     var cobrados = (f.itens || []).filter(function (i) { return i.cobrar && valorItem(i) > 0; }).map(function (i) { return { nome: nomeItem(i), valor: r2(valorItem(i) * (1 - taxa)) }; });
     var cobrado = r2(cobrados.reduce(function (a, i) { return a + i.valor; }, 0));
-    var dif = liq == null ? null : r2(liq - e.liquido + cobrado);
-    return { liq: liq, kg: kg, pct: pct, com: com, dif: dif, cobrados: cobrados, total: dif != null && dif >= 0 && com != null ? r2(dif + com) : null };
+    var precoce = num(f.precoce) || 0, dif = liq == null ? null : r2(liq - e.liquido + cobrado - precoce);
+    var base = { modo: modo, liq: liq, kg: kg, pct: pct, com: com, dif: dif, cobrados: cobrados, precoce: precoce, total: dif != null && dif >= 0 && com != null ? r2(dif + com) : null };
+    if (modo === 'pvg') { var s = kg && e.carc ? sobraFrig(e, kg) : null; base.com = 0; base.cobrados = []; base.precoce = 0; base.frig = s; base.dif = s ? s.valor : null; base.total = s && s.valor >= 0 ? s.valor : null; }
+    /* no peso morto só a comissão; o peso do frigorífico confirma que o gado já foi abatido */
+    if (modo === 'pm') { base.cobrados = []; base.precoce = 0; base.dif = kg ? 0 : null; base.total = kg ? com : null; }
+    return base;
   }
 
   function linha(a, b, cls) { return '<div class="linha' + (cls ? ' ' + cls : '') + '"><span>' + a + '</span><b>' + b + '</b></div>'; }
 
   function resultado(e, f) {
     var c = conta(e, f);
-    if (c.dif == null) return '<div class="card"><p class="muted" style="margin:0">Digite o total líquido do acerto para ver o resultado.</p></div>';
-    var h = '<div class="card"><h2>Resultado</h2>' +
-      linha('Líquido do acerto', brl(c.liq)) + linha('Líquido combinado na fazenda', '− ' + brl(e.liquido)) +
+    if (c.dif == null) return '<div class="card"><p class="muted" style="margin:0">' + (c.modo === 'pvf' ? 'Digite o total líquido do acerto para ver o resultado.' : 'Informe o peso do frigorífico para ver o resultado.') + '</p></div>';
+    var h = '<div class="card"><h2>Resultado · ' + MODOS[c.modo] + '</h2>';
+    if (c.modo === 'pvf') h += linha('Líquido do acerto', brl(c.liq)) + linha('Líquido combinado na fazenda', '− ' + brl(e.liquido)) +
+      (c.precoce ? linha('Precoce (vai para o pecuarista)', '− ' + brl(c.precoce)) : '') +
       c.cobrados.map(function (i) { return linha('Cobrado: ' + esc(i.nome) + (imposto(e) ? '<br><span class="small muted">' + imposto(e) + ' já descontado</span>' : ''), '+ ' + brl(i.valor)); }).join('') +
       (c.dif >= 0 ? linha('Pecuarista devolve', brl(c.dif)) : linha('Acerto abaixo do combinado', '− ' + brl(-c.dif), 'ruim'));
-    if (c.com != null) e.linhas.forEach(function (x) { h += linha('Comissão ' + esc(x.nome) + '<br><span class="small muted">' + x.cab + ' × ' + brl(r2(x.preco * c.pct / 100)) + '</span>', brl(r2(x.preco * c.pct / 100 * x.cab))); });
-    if (c.total != null) h += linha('Lucro + comissão', brl(c.total), 'total');
+    else if (c.modo === 'pvg') h += linhasFrig(e, c.kg, c.frig, c.pct);
+    else h += '<p class="small muted">No peso morto só entra a comissão.</p>';
+    if (c.com != null && c.modo !== 'pvg') e.linhas.forEach(function (x) { h += linha('Comissão ' + esc(x.nome) + '<br><span class="small muted">' + x.cab + ' × ' + brl(r2(x.preco * c.pct / 100)) + '</span>', brl(r2(x.preco * c.pct / 100 * x.cab))); });
+    if (c.total != null) h += linha(c.modo === 'pvg' ? 'Lucro' : c.modo === 'pm' ? 'Comissão total' : 'Lucro + comissão', brl(c.total), 'total');
     else if (c.dif < 0) h += '<p class="aviso" style="margin:10px 0 0">A regra para prejuízo ainda não foi definida, por isso o total não é calculado.</p>';
     else h += '<p class="aviso" style="margin:10px 0 0">Informe a porcentagem da comissão.</p>';
     h += '</div>';
-    h += conferencia(e, f, c);
-    if (c.kg) {
+    if (c.modo === 'pvf') h += conferencia(e, f, c);
+    if (c.kg && c.modo !== 'pvg') {
       var dkg = c.kg - e.carc;
       h += '<div class="card"><h2>Peso</h2>' + linha('Rendimento real', nf(c.kg / e.peso * 100, 2) + '%') +
         linha('Peso morto × carcaça da fazenda', (dkg >= 0 ? '+' : '−') + nf(Math.abs(dkg), 2) + ' kg', dkg < 0 ? 'ruim' : '') +
@@ -175,24 +192,37 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
         linha(esc(nome || 'Comprador') + ' (50%)', brl(v.comprador)) + linha('Escritório (50%)', brl(v.escritorio)) +
         (nome ? '' : '<p class="aviso small" style="margin:8px 0 0">Informe o comprador para aparecer no nome dele no Financeiro.</p>') + '</div>';
     }
-    h += simulacao(e, c);
+    if (c.modo === 'pvf') h += simulacao(e, c);
     return h;
   }
 
   /* simulação: o mesmo gado passado ao frigorífico em "peso vivo no frigorífico" (só comparação, não entra no Financeiro).
      Sobra = peso do frigorífico − 1,5% − quilos acertados na fazenda, × arroba ÷ 15. Sem rendimento de novo e sem comissão. */
   var DESC_FRIG = 1.5;
+  function kgs(n) { return (n < 0 ? '− ' : '') + nf(Math.abs(n), 2) + ' kg'; }
+  function rs(n) { return (n < 0 ? '− ' : '') + brl(Math.abs(n)); }
+  /* o que se perde no peso vivo frigorífico: o 1,5% e a comissão, os dois em quilos (comissão em R$ ÷ arroba × 15) */
+  function perda(e, s, pct) {
+    var com = r2(e.linhas.reduce(function (a, x) { return a + x.preco * pct / 100 * x.cab; }, 0)), comKg = s.arroba ? com / s.arroba * 15 : 0;
+    var desc = r2(s.desc / 15 * s.arroba);
+    return { desc: desc, com: com, comKg: comKg, kg: s.desc + comKg, valor: r2(desc + com) };
+  }
+  function linhasFrig(e, kg, s, pct) {
+    var p = perda(e, s, pct == null ? 10 : pct);
+    var item = function (nome, q, v, cls) { return linha(nome + '<br><span class="small muted">' + brl(r2(v / e.cab)) + ' por cabeça</span>', kgs(q / e.cab), cls); };
+    return linha('Peso no frigorífico', kgs(kg)) + linha('Desconto de 1,5%', '− ' + kgs(s.desc)) +
+      linha('Pago ao pecuarista na fazenda', '− ' + kgs(e.carc)) + linha('Sobra em quilos', kgs(s.kg), s.kg < 0 ? 'ruim' : '') +
+      linha('Sobra em dinheiro<br><span class="small muted">arroba ' + brl(r2(s.arroba)) + ' · sem comissão</span>', rs(s.valor), s.valor < 0 ? 'ruim' : '') +
+      '<h2 style="margin:16px 0 4px">O que você perde por cabeça</h2>' +
+      item('Desconto de 1,5%', s.desc, p.desc) + item('Comissão que não recebe', p.comKg, p.com) + item('<b>Total perdido</b>', p.kg, p.valor, 'total ruim') +
+      linha('No lote (' + e.cab + ' cab.)<br><span class="small muted">' + brl(p.valor) + '</span>', kgs(p.kg), 'ruim');
+  }
   function simulacao(e, c) {
     if (!c.kg || !e.carc) return '';
-    var arroba = e.bruto * 15 / e.carc, desc = c.kg * DESC_FRIG / 100, sobra = c.kg - desc - e.carc, valor = r2(sobra / 15 * arroba);
-    var kgs = function (n) { return (n < 0 ? '− ' : '') + nf(Math.abs(n), 2) + ' kg'; }, rs = function (n) { return (n < 0 ? '− ' : '') + brl(Math.abs(n)); };
-    var h = '<div class="card"><h2>E se fosse peso vivo no frigorífico?</h2><p class="small muted">Só simulação: não entra no resultado nem no Financeiro.</p>' +
-      linha('Peso no frigorífico', kgs(c.kg)) + linha('Desconto de 1,5%', '− ' + kgs(desc)) + linha('Desconto médio por cabeça<br><span class="small muted">' + kgs(desc) + ' ÷ ' + e.cab + ' cab.</span>', kgs(desc / e.cab)) + linha('Pago ao pecuarista na fazenda', '− ' + kgs(e.carc)) +
-      linha('Sobra em quilos', kgs(sobra), sobra < 0 ? 'ruim' : '') +
-      linha('Sobra em dinheiro<br><span class="small muted">arroba ' + brl(r2(arroba)) + ' · sem comissão</span>', rs(valor), valor < 0 ? 'ruim' : '') +
-      linha('Quanto custa o 1,5%', brl(r2(desc / 15 * arroba)), 'ruim');
+    var s = sobraFrig(e, c.kg);
+    var h = '<div class="card"><h2>E se fosse peso vivo no frigorífico?</h2><p class="small muted">Só simulação: não entra no resultado nem no Financeiro.</p>' + linhasFrig(e, c.kg, s, c.pct);
     if (c.total != null) {
-      var d = r2(c.total - valor), meu = r2(dividir(c.total).comprador - dividir(valor).comprador);
+      var d = r2(c.total - s.valor), meu = r2(dividir(c.total).comprador - dividir(s.valor).comprador);
       h += linha('Como foi (peso vivo na fazenda)', brl(c.total)) +
         linha(d >= 0 ? 'Você deixaria de ganhar' : 'Você ganharia a mais', brl(Math.abs(d)), 'total' + (d >= 0 ? ' ruim' : '')) +
         linha('Parte do comprador nessa diferença', brl(Math.abs(meu)));
@@ -204,9 +234,9 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
   function conferencia(e, f, c) {
     var a = e.abate; if (!a || !a.venda) return '';
     var desc = r2((f.itens || []).reduce(function (s, i) { return s + valorItem(i); }, 0));
-    var taxa = e.bruto ? (e.fun + e.sen) / e.bruto : 0, esp = r2((a.venda - desc) * (1 - taxa)), d = r2(c.liq - esp);
+    var taxa = e.bruto ? (e.fun + e.sen) / e.bruto : 0, esp = r2((a.venda - desc) * (1 - taxa) + c.precoce), d = r2(c.liq - esp);
     return '<div class="card"><h2>Conferência com o Abate</h2>' + linha('Venda bruta (peso × preço)', brl(a.venda)) +
-      (desc ? linha('Descontos lançados', '− ' + brl(desc)) : '') + linha('Líquido esperado', brl(esp)) +
+      (desc ? linha('Descontos lançados', '− ' + brl(desc)) : '') + (c.precoce ? linha('Precoce', '+ ' + brl(c.precoce)) : '') + linha('Líquido esperado', brl(esp)) +
       (Math.abs(d) <= 1 ? linha('Acerto confere', 'diferença ' + brl(d)) : linha('<span class="aviso">Acerto não confere</span><br><span class="small muted">veja descontos e preços</span>', (d > 0 ? '+ ' : '− ') + brl(Math.abs(d)))) + '</div>';
   }
 
@@ -221,13 +251,22 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
     return h + '</div>';
   }
 
+  function campoModo(e, modo, marcado) {
+    return '<label for="modo">Tipo de venda</label><select id="modo">' + Object.keys(MODOS).map(function (k) { return '<option value="' + k + '"' + (k === modo ? ' selected' : '') + '>' + MODOS[k] + '</option>'; }).join('') + '</select>' +
+      (e.abate && e.abate.modo === 'misto' ? '<p class="aviso small" style="margin:4px 0 0">Há lotes com tipos diferentes no Abate. Escolha aqui.</p>'
+        : !marcado ? '<p class="aviso small" style="margin:4px 0 0">Nenhum tipo marcado no Abate. Confira.</p>'
+        : marcado === modo ? '<p class="small muted" style="margin:4px 0 0">Marcado no Abate.</p>'
+        : '<p class="aviso small" style="margin:4px 0 0">No Abate está marcado "' + MODOS[marcado] + '".</p>');
+  }
+  function seletorModo(e, modo, marcado) { return '<div class="card">' + campoModo(e, modo, marcado) + '</div>'; }
+
   function telaLista(es) {
     var d = ler();
-    app.innerHTML = '<h1>Fechamento</h1>' + seletor() + '<p class="muted small">Zanchetta, peso vivo na fazenda. Toque no embarque para lançar o acerto.</p>' +
+    app.innerHTML = '<h1>Fechamento</h1>' + seletor() + '<p class="muted small">Zanchetta. Toque no embarque para lançar o acerto.</p>' +
       (es.length ? es.map(function (e) {
         var f = d[e.id], c = f ? conta(e, f) : null;
         return '<button type="button" class="card" data-id="' + esc(e.id) + '"><b>' + esc(e.pec || 'Sem pecuarista') + '</b><br><span class="small muted">' + data(e.data) + (e.fazs ? ' · ' + esc(e.fazs) : '') + ' · ' + e.cab + ' cab.' + (f && f.contrato ? ' · contrato ' + esc(f.contrato) : '') + '</span><br><span class="small">' +
-          (e.semRend ? '<span class="aviso">Falta % no embarque</span>' : c && c.total != null ? 'Sobrou: <b>' + brl(c.total) + '</b>' + (compradorDe(e, f) ? ' · ' + esc(compradorDe(e, f)) : '') : c && c.dif != null && c.dif < 0 ? '<span class="ruim">Acerto abaixo do combinado</span>' : '<span class="muted">Falta o acerto</span>') + '</span></button>';
+          (e.semRend && modoDe(e, f) !== 'pm' ? '<span class="aviso">Falta % no embarque</span>' : c && c.total != null ? 'Sobrou: <b>' + brl(c.total) + '</b>' + (compradorDe(e, f) ? ' · ' + esc(compradorDe(e, f)) : '') : c && c.dif != null && c.dif < 0 ? '<span class="ruim">Acerto abaixo do combinado</span>' : '<span class="muted">Falta o acerto</span>') + '</span></button>';
       }).join('') : '<div class="card"><p class="muted" style="margin:0">Nenhum embarque com gado pesado ainda.</p></div>');
   }
 
@@ -236,21 +275,27 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
     var h = '<button type="button" class="voltar" data-voltar>‹ ' + (sub === 'fin' ? 'Financeiro' : 'Fechamentos') + '</button><h1>' + esc(e.pec || 'Sem pecuarista') + '</h1>' + identificacao(e);
     h += '<div class="card"><h2>Fazenda (do embarque)</h2>' + linha('Cabeças', e.cab) + linha('Peso vivo', nf(e.peso, 0) + ' kg') + linha('Carcaça combinada', nf(e.carc, 2) + ' kg') + linha('Valor bruto', brl(e.bruto)) +
       (e.fun ? linha('Funrural', '− ' + brl(e.fun)) : '') + (e.sen ? linha('Senar', '− ' + brl(e.sen)) : '') + (e.ajuste ? linha('Ajuste', '− ' + brl(e.ajuste)) : '') + linha('<b>Líquido combinado</b>', brl(e.liquido)) + '</div>';
-    if (e.semRend) { app.innerHTML = h + '<div class="card"><p class="aviso" style="margin:0">Falta a porcentagem no embarque. Informe lá antes de fechar.</p></div>'; return; }
+    var modo = modoDe(e, f), marcado = modoAbate(e);
+    if (e.semRend && modo !== 'pm') { app.innerHTML = h + '<div class="card"><p class="aviso" style="margin:0">Falta a porcentagem no embarque. Informe lá antes de fechar.</p></div>' + seletorModo(e, modo, marcado); app.onchange = function (ev) { if (ev.target.id === 'modo') { f.modo = ev.target.value; f.ts = Date.now(); gravar(e.id, f); telaFicha(e); } }; return; }
     h += '<div class="card"><h2>Acerto do frigorífico</h2><label for="ctr">Número do contrato</label><input id="ctr" data-f="contrato" autocomplete="off" value="' + esc(f.contrato || '') + '">' +
       '<label for="cmp">Comprador</label><input id="cmp" data-f="comprador" autocomplete="off" autocapitalize="words" value="' + esc(compradorDe(e, f)) + '">' +
       '<div class="botoes">' + compradores(lista() || []).map(function (n) { return '<button type="button" class="voltar" data-nome="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') + '</div>' +
-      '<label for="fr">Frigorífico</label><select id="fr"><option value="zanchetta">Zanchetta · peso vivo na fazenda</option></select>' +
+      '<label for="fr">Frigorífico</label><select id="fr"><option value="zanchetta">Zanchetta</option></select>' +
       (e.frig && !/zanch|zanque/i.test(e.frig) ? '<p class="aviso small" style="margin:8px 0 0">No embarque está "' + esc(e.frig) + '". Por enquanto só existe a regra da Zanchetta.</p>' : '') +
-      '<label for="kg">Peso morto total (kg)</label><input id="kg" data-f="kg" inputmode="decimal" autocomplete="off" value="' + esc(f.kg || (e.abate && e.abate.kg ? nf(e.abate.kg, 2) : '')) + '">' +
+      campoModo(e, modo, marcado) +
+      '<label for="kg">' + (modo === 'pvg' ? 'Peso no frigorífico, depois do abate (kg)' : 'Peso morto total (kg)') + '</label><input id="kg" data-f="kg" inputmode="decimal" autocomplete="off" value="' + esc(f.kg || (e.abate && e.abate.kg ? nf(e.abate.kg, 2) : '')) + '">' +
       (!f.kg && e.abate && e.abate.kg ? '<p class="small muted" style="margin:4px 0 0">Puxado do Abate. Pode corrigir.</p>' : '') +
-      '<label for="liq">Total líquido do acerto (R$)</label><input id="liq" data-f="liq" inputmode="decimal" autocomplete="off" value="' + esc(f.liq) + '">' +
-      '<label for="pct">Comissão: % sobre a arroba, por animal (a confirmar)</label><input id="pct" data-f="pct" inputmode="decimal" autocomplete="off" value="' + esc(f.pct) + '"></div>' + itensHtml(e, f) + '<div id="res"></div>';
+      (modo === 'pvf' ? '<label for="liq">Total líquido do acerto (R$)</label><input id="liq" data-f="liq" inputmode="decimal" autocomplete="off" value="' + esc(f.liq) + '">' : '') +
+      (modo === 'pvf' && ((e.abate && e.abate.precoce) || f.precoce) ? '<label for="prc">Precoce somado no total do acerto (R$)</label><input id="prc" data-f="precoce" inputmode="decimal" autocomplete="off" value="' + esc(f.precoce || '') + '"><p class="small muted" style="margin:4px 0 0">Vai inteiro para o pecuarista. Deixe vazio se veio separado.</p>' : '') +
+      (modo !== 'pvg' ? '<label for="pct">Comissão: % sobre a arroba, por animal (a confirmar)</label><input id="pct" data-f="pct" inputmode="decimal" autocomplete="off" value="' + esc(f.pct) + '">' : '') +
+      '</div>' + (modo === 'pvf' ? itensHtml(e, f) : '') + '<div id="res"></div>';
     app.innerHTML = h;
     document.getElementById('res').innerHTML = resultado(e, f);
     var salvar = function () { f.ts = Date.now(); gravar(e.id, f); };
+    app.onchange = function (ev) { if (ev.target.id === 'modo') { f.modo = ev.target.value; salvar(); var y = window.scrollY; telaFicha(e); window.scrollTo(0, y); } };
     app.oninput = function (ev) {
       var t = ev.target;
+      if (t.id === 'modo') return;
       if (t.dataset.f) f[t.dataset.f] = t.value;
       else if (t.dataset.k) { var i = f.itens[t.dataset.i]; i[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; document.getElementById('v' + t.dataset.i).textContent = brl(valorItem(i)); document.getElementById('c' + t.dataset.i).textContent = textoCobrado(e, i); }
       else return;
