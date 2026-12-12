@@ -1703,7 +1703,7 @@ function renderProgEdit() {
   $('#app').className = 'app';
   $('#app').innerHTML = `
     <div class="topbar"><button class="back" data-act="home">‹ Início</button><div class="ttl"><b id="pg-ttl">${esc(pr.pecuarista || 'Novo embarque')}</b><span>${diaSemana(pr.data)}, ${fmtDate(pr.data)}</span></div></div>
-    <div class="card"><label class="field"><span>Pecuarista</span><input class="inp" id="pg-pec" value="${esc(pr.pecuarista)}" placeholder="Ex.: Sônia Ramalho" autocapitalize="words"></label>
+    <div class="card"><label class="field"><span>Pecuarista</span><input class="inp" id="pg-pec" value="${esc(pr.pecuarista)}" placeholder="Nome do pecuarista" autocapitalize="words"></label>
       <label class="field"><span>Frigorífico (destino)</span><input class="inp" id="pg-frig" value="${esc(pr.frigorifico || '')}" placeholder="Ex.: Frigol" autocomplete="off"></label>
       <label class="field"><span>Data do embarque</span><input class="inp" type="date" id="pg-data" value="${esc(pr.data)}"></label>
       <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Preço da @ (R$)</div>
