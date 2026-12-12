@@ -129,3 +129,9 @@ Depois de cada mudança, atualize a seção 9 (histórico).
 - Desconto do frigorífico: se não marcar "Cobrar do pecuarista", fica com o comprador; se marcar, entra na devolução já sem o Funrural/Senar.
 - Comissão (a confirmar): porcentagem sobre a arroba × quantidade de animais.
 - Regra para prejuízo ainda não definida. Peso vivo no frigorífico e outros frigoríficos ainda não entraram.
+
+## Aba Fechamento: Fechamentos e Financeiro (v34)
+
+- **Fechamentos**: lista dos embarques. Ao abrir um, aparecem só os valores daquele acerto, com número do contrato, comprador, conferência com o Abate e a divisão 50/50 entre comprador e escritório.
+- **Financeiro**: escolha o mês e o comprador. Mostra a parte dele em comissão, lucro e total a receber; em "Todos", mostra cada comprador e o escritório. O mês conta pela data do abate (sem abate ligado, pela data do embarque).
+- A soma inclui só os acertos lançados neste aparelho.

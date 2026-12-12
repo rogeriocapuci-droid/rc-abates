@@ -144,7 +144,8 @@ p { margin: 0 0 10px; line-height: 1.4; }
     return realE(readE()).map(function (l) {
       var c = calc(l, null);
       var nomes = (l.fazendas || []).map(function (z) { return z.nome; }).filter(Boolean);
-      return { id: l.id, data: l.data, pec: l.pecuarista || '', fazs: nomes.join(', '), frig: l.frigorifico || '', cab: c.cab, peso: c.peso, carc: c.carc, bruto: c.bruto, fun: c.fun, sen: c.sen, ajuste: c.ajuste, liquido: c.liquido, semRend: c.semRend.length > 0,
+      var ab = null; try { ab = abateWin().RC_ABATE.resumo(l.id); } catch (e) {}
+      return { abate: ab, id: l.id, data: l.data, pec: l.pecuarista || '', fazs: nomes.join(', '), comprador: l.comprador || '', frig: l.frigorifico || '', cab: c.cab, peso: c.peso, carc: c.carc, bruto: c.bruto, fun: c.fun, sen: c.sen, ajuste: c.ajuste, liquido: c.liquido, semRend: c.semRend.length > 0,
         linhas: c.linhas.map(function (x) { return { nome: NOMES_LINHA[x.key] || x.key, cab: x.cab, preco: x.preco }; }) };
     }).filter(function (r) { return r.cab > 0; }).sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : 0; });
   }

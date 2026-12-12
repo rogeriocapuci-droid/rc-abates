@@ -1426,6 +1426,24 @@ input[type="date"] { flex: 1 1 0; }
       '<p class="hint" style="margin:6px 0 0">Na fazenda só dá para separar macho e fêmea; vaca ou novilha é no olho. No frigorífico, divida as fêmeas entre vaca e novilha nos lotes. O total por sexo deve fechar com o romaneio.</p>';
   }
   window.RC_ABATE = {
+    /* dados do abate ligados a um embarque, para a aba Fechamento */
+    resumo: function (rid) {
+      var recs = S.all.filter(function (r) { return (r.roms || []).some(function (x) { return x.id === rid; }); });
+      if (!recs.length) return null;
+      if (recs.length > 1) return { varios: recs.length };
+      var r = recs[0], so = (r.roms || []).length === 1;
+      var ls = r.lotes.filter(function (l) { return (so || (l.src && l.src.rid === rid)) && calc(l).q; });
+      var kg = 0, venda = 0, cab = 0, precos = [], currais = [], seqs = [], semPeso = false, semPreco = false;
+      ls.forEach(function (l) {
+        var k = calc(l), pv = num(l.pvend); cab += k.q;
+        if (!k.pc) semPeso = true; else { kg += k.pc; if (pv) venda += k.pc / 15 * pv; else semPreco = true; }
+        if (pv && precos.indexOf(pv) < 0) precos.push(pv);
+        (l.cur || []).forEach(function (c) { c = String(c || '').trim(); if (c && currais.indexOf(c) < 0) currais.push(c); });
+        if (k.si != null && k.sf != null) seqs.push(k.si + ' a ' + k.sf);
+      });
+      var ok = ls.length && !semPeso;
+      return { data: r.data, frig: r.frigorifico || '', cab: cab, kg: ok ? Math.round(kg * 100) / 100 : null, venda: ok && !semPreco ? venda : null, preco: precos.length === 1 ? precos[0] : null, currais: currais.join(', '), seqs: seqs.join(', ') };
+    },
     ligados: function (rid) { return S.all.filter(function (r) { return (r.roms || []).some(function (x) { return x.id === rid; }); }).map(function (r) { return { id: r.id, data: r.data, frigorifico: r.frigorifico }; }); },
     abrir: async function (id) { var r = S.all.find(function (x) { return x.id === id; }); if (!r) return false; await closeEditor(); setTab('dia'); if (S.date !== r.data) await changeDate(r.data); await openRec(id); return true; },
     novoDoRomaneio: async function (o) {
