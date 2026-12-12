@@ -135,3 +135,11 @@ Depois de cada mudança, atualize a seção 9 (histórico).
 - **Fechamentos**: lista dos embarques. Ao abrir um, aparecem só os valores daquele acerto, com número do contrato, comprador, conferência com o Abate e a divisão 50/50 entre comprador e escritório.
 - **Financeiro**: escolha o mês e o comprador. Mostra a parte dele em comissão, lucro e total a receber; em "Todos", mostra cada comprador e o escritório. O mês conta pela data do abate (sem abate ligado, pela data do embarque).
 - A soma inclui só os acertos lançados neste aparelho.
+
+## Simulação: peso vivo no frigorífico (v35)
+
+Dentro do acerto, depois da divisão: mostra quanto o mesmo lote daria em peso vivo no frigorífico (peso do frigorífico menos 1,5%, menos os quilos acertados na fazenda, vezes a arroba ÷ 15, sem comissão) e a diferença para o que deu de verdade. É só comparação, não entra no Financeiro.
+
+## Campos com símbolo e formatação (v35)
+
+Os campos de valor, peso e porcentagem mostram R$, kg ou % e se ajustam ao sair do campo (ex.: 101668,85 vira R$ 101.668,85). A simulação mostra também o desconto médio por cabeça. O PDF não mudou.

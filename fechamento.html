@@ -18,6 +18,7 @@ p { margin: 0 0 10px; line-height: 1.4; }
 .linha:first-of-type { border-top: 0; }
 .linha b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .linha.total { font-size: 19px; font-weight: 700; color: var(--green); }
+.linha.total.ruim { color: var(--danger); }
 .ruim { color: var(--danger); } .aviso { color: var(--warn); font-weight: 700; }
 label { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin: 10px 0 4px; }
 input, select { width: 100%; min-height: 46px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); font-size: 18px; padding: 0 12px; }
@@ -174,7 +175,29 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
         linha(esc(nome || 'Comprador') + ' (50%)', brl(v.comprador)) + linha('Escritório (50%)', brl(v.escritorio)) +
         (nome ? '' : '<p class="aviso small" style="margin:8px 0 0">Informe o comprador para aparecer no nome dele no Financeiro.</p>') + '</div>';
     }
+    h += simulacao(e, c);
     return h;
+  }
+
+  /* simulação: o mesmo gado passado ao frigorífico em "peso vivo no frigorífico" (só comparação, não entra no Financeiro).
+     Sobra = peso do frigorífico − 1,5% − quilos acertados na fazenda, × arroba ÷ 15. Sem rendimento de novo e sem comissão. */
+  var DESC_FRIG = 1.5;
+  function simulacao(e, c) {
+    if (!c.kg || !e.carc) return '';
+    var arroba = e.bruto * 15 / e.carc, desc = c.kg * DESC_FRIG / 100, sobra = c.kg - desc - e.carc, valor = r2(sobra / 15 * arroba);
+    var kgs = function (n) { return (n < 0 ? '− ' : '') + nf(Math.abs(n), 2) + ' kg'; }, rs = function (n) { return (n < 0 ? '− ' : '') + brl(Math.abs(n)); };
+    var h = '<div class="card"><h2>E se fosse peso vivo no frigorífico?</h2><p class="small muted">Só simulação: não entra no resultado nem no Financeiro.</p>' +
+      linha('Peso no frigorífico', kgs(c.kg)) + linha('Desconto de 1,5%', '− ' + kgs(desc)) + linha('Desconto médio por cabeça<br><span class="small muted">' + kgs(desc) + ' ÷ ' + e.cab + ' cab.</span>', kgs(desc / e.cab)) + linha('Pago ao pecuarista na fazenda', '− ' + kgs(e.carc)) +
+      linha('Sobra em quilos', kgs(sobra), sobra < 0 ? 'ruim' : '') +
+      linha('Sobra em dinheiro<br><span class="small muted">arroba ' + brl(r2(arroba)) + ' · sem comissão</span>', rs(valor), valor < 0 ? 'ruim' : '') +
+      linha('Quanto custa o 1,5%', brl(r2(desc / 15 * arroba)), 'ruim');
+    if (c.total != null) {
+      var d = r2(c.total - valor), meu = r2(dividir(c.total).comprador - dividir(valor).comprador);
+      h += linha('Como foi (peso vivo na fazenda)', brl(c.total)) +
+        linha(d >= 0 ? 'Você deixaria de ganhar' : 'Você ganharia a mais', brl(Math.abs(d)), 'total' + (d >= 0 ? ' ruim' : '')) +
+        linha('Parte do comprador nessa diferença', brl(Math.abs(meu)));
+    }
+    return h + '</div>';
   }
 
   /* o que o Abate indica que o frigorífico deveria pagar, para achar erro de digitação ou desconto esquecido */
@@ -264,4 +287,5 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
   desenhar();
 })();
 </script>
+<script src="unidades.js"></script>
 </body></html>

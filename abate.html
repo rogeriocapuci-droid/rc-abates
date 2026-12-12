@@ -517,11 +517,11 @@ input[type="date"] { flex: 1 1 0; }
     var nome = (r.pecuarista || '').trim() || 'Pecuarista';
     L.push(nome + (l.faz ? ' (' + l.faz + ')' : '') + (k.q ? ' – ' + k.q + ' ' + (k.q === 1 ? cat[0] : cat[1]) : ''));
     L.push('');
-    if (k.pf && k.q) L.push('Peso Fazenda: ' + f0(k.pf) + '/' + k.q + ' = *' + f2(k.pfMed) + '*');
+    if (k.pf && k.q) L.push('Peso Fazenda: ' + f0(k.pf) + '/' + k.q + ' = *' + f2(k.pfMed) + ' kg*');
     if (k.pe && k.q) L.push('Peso Entrada: ' + f0(k.pe) + '/' + k.q + ' = ' + f2(k.peMed) + (k.quebraPct != null ? ' (quebra de ' + f2(k.quebraPct) + '% do peso da fazenda)' : ''));
     L.push('');
     if (k.espMed != null) L.push('Média Fazenda: ' + f2(k.espMed) + ' kg');
-    if (k.pcMed != null) L.push('Peso frigorífico *' + f2(k.pcMed) + '*');
+    if (k.pcMed != null) L.push('Peso frigorífico *' + f2(k.pcMed) + ' kg*');
     if (k.pctFrig != null) L.push('% Frigorífico: ' + f2(k.pctFrig) + '%');
     if (k.difMed != null) {
       var dm = Math.round(k.difMed * 100) / 100;
@@ -538,10 +538,10 @@ input[type="date"] { flex: 1 1 0; }
     var nome = (r.pecuarista || '').trim() || 'Pecuarista';
     L.push(nome + (l.faz ? ' (' + l.faz + ')' : '') + (k.q ? ' – ' + k.q + ' ' + (k.q === 1 ? cat[0] : cat[1]) : ''));
     if (k.pe && k.q) L.push('Peso Entrada: ' + f0(k.pe) + '/' + k.q + ' = ' + f2(k.peMed));
-    if (k.pf && k.q) L.push('Peso Fazenda: ' + f0(k.pf) + '/' + k.q + ' = *' + f2(k.pfMed) + '*');
-    if (k.espMed != null) L.push('Rendimento esperado: ' + (k.parts ? k.parts.map(function (p) { return p.q + ' a ' + f2(p.rend) + '%'; }).join(' + ') : f2(k.rend) + '%') + ' = ' + f2(k.espMed) + ' por cabeça');
+    if (k.pf && k.q) L.push('Peso Fazenda: ' + f0(k.pf) + '/' + k.q + ' = *' + f2(k.pfMed) + ' kg*');
+    if (k.espMed != null) L.push('Rendimento esperado: ' + (k.parts ? k.parts.map(function (p) { return p.q + ' a ' + f2(p.rend) + '%'; }).join(' + ') : f2(k.rend) + '%') + ' = ' + f2(k.espMed) + ' kg por cabeça');
     if (k.parts && k.esp != null) k.parts.forEach(function (p, n) { L.push('Parte ' + (n + 1) + ': ' + p.q + ' cab · ' + f0(p.pf) + ' × ' + f2(p.rend) + '% = ' + f2(p.pf * p.rend / 100) + ' kg'); });
-    if (k.pcMed != null) L.push('Peso Frigorífico: ' + (k.pc && k.q ? f0(k.pc) + '/' + k.q + ' = ' : '') + '*' + f2(k.pcMed) + '*');
+    if (k.pcMed != null) L.push('Peso Frigorífico: ' + (k.pc && k.q ? f0(k.pc) + '/' + k.q + ' = ' : '') + '*' + f2(k.pcMed) + ' kg*');
     if (k.pctFrig != null) L.push('% Frigorífico: ' + f2(k.pctFrig) + '%');
     if (k.pctFaz != null) L.push('% Fazenda: *' + f2(k.pctFaz) + '%*');
     if (k.difMed != null) {
@@ -581,19 +581,19 @@ input[type="date"] { flex: 1 1 0; }
     L.push('*TOTAL* ' + nome + ' – ' + q + ' ' + (q === 1 ? c[0] : c[1]));
     if (MSGMODE === 'curta') {
       L.push('');
-      if (pf) L.push('Peso Fazenda: ' + f0(pf) + '/' + q + ' = *' + f2(pf / q) + '*');
+      if (pf) L.push('Peso Fazenda: ' + f0(pf) + '/' + q + ' = *' + f2(pf / q) + ' kg*');
       if (pe) L.push('Peso Entrada: ' + f0(pe) + '/' + q + ' = ' + f2(pe / q) + (pf ? ' (quebra de ' + f2((pf - pe) / pf * 100) + '% do peso da fazenda)' : ''));
       L.push('');
       if (espOk) L.push('Média Fazenda: ' + f2(esp / q) + ' kg');
-      L.push('Peso frigorífico *' + f2(pc / q) + '*');
+      L.push('Peso frigorífico *' + f2(pc / q) + ' kg*');
       if (pe) L.push('% Frigorífico: ' + f2(pc / pe * 100) + '%');
       if (espOk) { var dk0 = pc - esp, dm0 = Math.round(dk0 / q * 100) / 100; L.push('Resultado: *' + (dm0 > 0 ? 'Lucro ' : dm0 < 0 ? 'Prejuízo ' : 'Sem diferença ') + (dm0 !== 0 ? signed(dm0, f2) + ' kg/cab' : '0,00 kg/cab') + '*'); }
       return L;
     }
     if (pe) L.push('Peso Entrada: ' + f0(pe) + '/' + q + ' = ' + f2(pe / q));
-    if (pf) L.push('Peso Fazenda: ' + f0(pf) + '/' + q + ' = *' + f2(pf / q) + '*');
-    if (espOk && pf) L.push('Rendimento esperado: ' + f2(esp / pf * 100) + '% = ' + f2(esp / q) + ' por cabeça');
-    L.push('Peso Frigorífico: ' + f0(pc) + '/' + q + ' = *' + f2(pc / q) + '*');
+    if (pf) L.push('Peso Fazenda: ' + f0(pf) + '/' + q + ' = *' + f2(pf / q) + ' kg*');
+    if (espOk && pf) L.push('Rendimento esperado: ' + f2(esp / pf * 100) + '% = ' + f2(esp / q) + ' kg por cabeça');
+    L.push('Peso Frigorífico: ' + f0(pc) + '/' + q + ' = *' + f2(pc / q) + ' kg*');
     if (pe) L.push('% Frigorífico: ' + f2(pc / pe * 100) + '%');
     if (pf) L.push('% Fazenda: *' + f2(pc / pf * 100) + '%*');
     if (espOk) { var dk = pc - esp, dm = Math.round(dk / q * 100) / 100; L.push('Resultado: *' + (dm > 0 ? 'Lucro ' : dm < 0 ? 'Prejuízo ' : 'Sem diferença ') + (dm !== 0 ? signed(dm, f2) + ' kg/cab' : '0,00 kg/cab') + '* (' + signed(dk, f2) + ' kg no lote)'); }
@@ -893,10 +893,10 @@ input[type="date"] { flex: 1 1 0; }
         '<div class="row3">' +
         field(i, 'qtd', 'Cabeças', l.qtd, { mode: 'numeric', max: 3, c: 'c' }) +
         field(i, 'pf', 'Peso na fazenda (kg)', l.pf, { w: 1 }) +
-        field(i, 'rend', 'Rendimento %', l.rend, { ph: '52,5', max: 4, c: 'c' }) + '</div>' +
+        field(i, 'rend', 'Rendimento %', l.rend, { ph: '52,5', max: 5, c: 'c' }) + '</div>' +
         l.partes.map(function (p, n) {
           return '<div class="r2box"><div class="r2h"><span class="rot">Parte ' + (n + 2) + '</span><button type="button" class="link danger" data-act="part-rm" data-l="' + i + '" data-p="' + n + '">Remover</button></div>' +
-            '<div class="row3">' + pField(i, n, 'q', 'Cabeças', p.q, { mode: 'numeric', max: 3, c: 'c' }) + pField(i, n, 'pf', 'Peso na fazenda (kg)', p.pf, { w: 1 }) + pField(i, n, 'rend', 'Rendimento %', p.rend, { ph: '52', max: 4, c: 'c' }) + '</div></div>';
+            '<div class="row3">' + pField(i, n, 'q', 'Cabeças', p.q, { mode: 'numeric', max: 3, c: 'c' }) + pField(i, n, 'pf', 'Peso na fazenda (kg)', p.pf, { w: 1 }) + pField(i, n, 'rend', 'Rendimento %', p.rend, { ph: '52', max: 5, c: 'c' }) + '</div></div>';
         }).join('') +
         (l.partes.length ? '<p class="hint" data-parts="' + i + '"></p>' : '') +
         (l.partes.length < MAXP ? '<button type="button" class="link r2add" data-act="part-add" data-l="' + i + '">+ Parte do lote com outro rendimento' + (l.partes.length ? ' (' + l.partes.length + ' de ' + MAXP + ')' : '') + '</button>' : '<p class="hint">Máximo de ' + (MAXP + 1) + ' partes por lote.</p>'),
@@ -1195,7 +1195,7 @@ input[type="date"] { flex: 1 1 0; }
     if (f === 'p.q') f = 'qtd'; else if (f === 'p.pf') f = 'pf'; else if (f === 'p.rend') f = 'rend';
     if (f === 'qtd' || f === 'prec') return v.replace(/\D/g, '').slice(0, 3);
     if (f.indexOf('cur.') === 0) return v.replace(/\D/g, '').slice(0, 2);
-    if (f === 'rend') return v.replace(/\./g, ',').replace(/[^\d,]/g, '').slice(0, 4);
+    if (f === 'rend') return v.replace(/\./g, ',').replace(/[^\d,]/g, '').slice(0, 5);
     if (f === 'pf') {
       var c = v.replace(/[^\d.,]/g, ''), k = c.indexOf(','), ip = k < 0 ? c : c.slice(0, k), dp = k < 0 ? null : c.slice(k + 1).replace(/\D/g, '').slice(0, 2);
       var n = 0; ip = ip.split('').filter(function (ch) { if (ch === '.') return true; n++; return n <= 6; }).join('');
@@ -1391,7 +1391,7 @@ input[type="date"] { flex: 1 1 0; }
       var h = $('[data-preco="' + i + '"]'); if (!h) return; var r = precoCalc(l), t = [];
       if (r.vc != null) t.push('Pago ao pecuarista (rendimento combinado): ' + f2(r.arrC) + ' @ × ' + f2(r.pc) + ' = ' + brl(r.vc));
       if (r.vv != null) t.push('Venda ao frigorífico (peso real): ' + f2(r.arrV) + ' @ × ' + f2(r.pv) + ' = ' + brl(r.vv));
-      if (r.dif != null) t.push('<b>' + (r.dif >= 0 ? 'Resultado: ' : 'Prejuízo: ') + signed(Math.round(r.dif * 100) / 100, f2) + ' R$</b>' + (r.k.q ? ' (' + signed(Math.round(r.dif / r.k.q * 100) / 100, f2) + ' por cabeça)' : ''));
+      if (r.dif != null) { var comSinal = function (v) { return (v < 0 ? '− ' : '+ ') + 'R$ ' + f2(Math.abs(Math.round(v * 100) / 100)); }; t.push('<b>' + (r.dif >= 0 ? 'Resultado: ' : 'Prejuízo: ') + comSinal(r.dif) + '</b>' + (r.k.q ? ' (' + comSinal(r.dif / r.k.q) + ' por cabeça)' : '')); }
       h.innerHTML = t.length ? t.join('<br>') : 'Informe os dois preços e o peso do frigorífico para ver o resultado.';
     });
     D.lotes.forEach(function (l, i) {
@@ -1523,4 +1523,5 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 </script>
+<script src="unidades.js"></script>
 </body></html>
