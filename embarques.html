@@ -148,6 +148,11 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
 .pg-fz { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .pg-g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .pg-g label { display: grid; gap: 3px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; min-width: 0; }
+.pc { position: relative; display: block; min-width: 0; }
+.pc::after { content: '%'; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 700; font-size: 14px; pointer-events: none; }
+.pc input { width: 100%; box-sizing: border-box; }
+.pg-g .pc input, .catrow .pc input, .pct .pc input, .field .pc input, .row .pc input { padding-right: 22px; }
+.pct .pc input { width: 70px; }
 .pg-g input { font-size: 18px; font-weight: 700; text-align: center; padding: 0 4px; }
 .pg-ft { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 13px; color: var(--muted); gap: 8px; }
 .pg-tot { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; text-align: center; }
@@ -755,38 +760,61 @@ function effRend(l, f, k, fz) {
   const v = f.rend && f.rend[k];
   return (v === undefined || v === null || v === '') ? baseRend(l, fz || f.faz, k) : +v;
 }
+/* preço por grupo: cruzado e marruco entram no Boi; leiteira entra na Vaca. Cada tipo mantém o seu %. */
+const GRUPOS = [['B', ['B', 'C', 'M']], ['N', ['N']], ['V', ['V', 'L']]];
+function linhasDe(l, per) {
+  const out = [];
+  GRUPOS.forEach(([g, ks]) => {
+    const com = ks.filter(k => per[k].cab > 0); if (!com.length) return;
+    /* romaneio antigo com preço diferente dentro do grupo continua separado */
+    const juntos = new Set(com.map(k => +l.cats[k].preco || 0)).size === 1;
+    (juntos ? [[g, com]] : com.map(k => [k, [k]])).forEach(([key, tipos]) => {
+      const x = { key, tipos, cab: 0, peso: 0, carc: 0, preco: +l.cats[tipos[0]].preco || 0 };
+      tipos.forEach(k => { x.cab += per[k].cab; x.peso += per[k].peso; x.carc += per[k].carc; });
+      x.arr = x.carc / 15; x.valor = r2(x.arr * x.preco); x.rend = x.peso ? x.carc / x.peso * 100 : 0;
+      out.push(x);
+    });
+  });
+  return out;
+}
+/* desconto: Funrural OU Senar, nunca os dois */
+function descSel(l) { return l.useFun !== false ? 'F' : l.useSen !== false ? 'S' : ''; }
+function aplicaPreco(l, g, v) { const gr = GRUPOS.find(x => x[0] === g); if (gr) gr[1].forEach(k => l.cats[k].preco = v); }
 function cellPos(i) { return { col: Math.floor(i / 20) + 1, row: (i % 20) + 1 }; }
 function calc(l, fazId) {
   const per = {};
   CATS.forEach(k => per[k] = { cab: 0, peso: 0, carc: 0 });
-  const flagged = [];
+  const flagged = [], semRend = new Set();
   l.folhas.forEach((f, fi) => {
     f.cells.forEach((c, i) => {
       if (fazId && (c.fz || f.faz) !== fazId) return;
       const r = effRend(l, f, c.cat, c.fz || f.faz);
+      if (!(r > 0)) semRend.add(c.cat);
       const p = per[c.cat];
       p.cab += c.n; p.peso += c.w; p.carc += c.w * r / 100;
       if (c.flag) flagged.push({ folha: fi + 1, pos: i, w: c.w, cat: c.cat });
     });
   });
-  let bruto = 0, cab = 0, peso = 0, carc = 0;
+  let cab = 0, peso = 0, carc = 0;
   CATS.forEach(k => {
     const p = per[k];
     p.arr = p.carc / 15;
     p.valor = r2(p.arr * (+l.cats[k].preco || 0));
     p.rend = p.peso ? p.carc / p.peso * 100 : 0;
-    bruto += p.valor; cab += p.cab; peso += p.peso; carc += p.carc;
+    cab += p.cab; peso += p.peso; carc += p.carc;
   });
-  bruto = r2(bruto);
-  const fun = l.useFun === false ? 0 : r2(bruto * (+l.funrural || 0) / 100);
-  const sen = l.useSen === false ? 0 : r2(bruto * (+l.senar || 0) / 100);
+  const linhas = linhasDe(l, per);
+  const bruto = r2(linhas.reduce((a, x) => a + x.valor, 0));
+  const d = descSel(l);
+  const fun = d === 'F' ? r2(bruto * (+l.funrural || 0) / 100) : 0;
+  const sen = d === 'S' ? r2(bruto * (+l.senar || 0) / 100) : 0;
   let ajuste = +l.ajuste || 0;
   if (fazId && ajuste) { const tb = calc(l, null).bruto; ajuste = tb ? r2(ajuste * bruto / tb) : 0; }
-  return { per, bruto, cab, peso, carc, arr: carc / 15, fun, sen, ajuste, liquido: r2(bruto - fun - sen - ajuste), flagged };
+  return { per, linhas, semRend: CATS.filter(k => semRend.has(k)), bruto, cab, peso, carc, arr: carc / 15, fun, sen, ajuste, liquido: r2(bruto - fun - sen - ajuste), flagged };
 }
 //#LOGIC-END
 
-const APP_VERSAO = 'v25';
+const APP_VERSAO = 'v26';
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const nf2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -803,14 +831,14 @@ function newLote() {
     data: new Date().toISOString().slice(0, 10), pecuarista: '', comprador: '', obs: '',
     fazendas: [{ id: 'f1', nome: '' }], separar: false, modo: 1,
     cats: {
-      B: { nome: 'Boi', sigla: 'B', rend: 50, preco: 0 },
-      N: { nome: 'Novilha', sigla: 'N', rend: 50, preco: 0 },
-      V: { nome: 'Vaca', sigla: 'V', rend: 50, preco: 0 },
-      C: { nome: 'Boi cruzado', sigla: 'C', rend: 50, preco: 0 },
-      L: { nome: 'Vaca leiteira', sigla: 'LT', rend: 50, preco: 0 },
-      M: { nome: 'Boi marruco', sigla: 'BM', rend: 50, preco: 0 }
+      B: { nome: 'Boi', sigla: 'B', rend: 0, preco: 0 },
+      N: { nome: 'Novilha', sigla: 'N', rend: 0, preco: 0 },
+      V: { nome: 'Vaca', sigla: 'V', rend: 0, preco: 0 },
+      C: { nome: 'Boi cruzado', sigla: 'C', rend: 0, preco: 0 },
+      L: { nome: 'Vaca leiteira', sigla: 'LT', rend: 0, preco: 0 },
+      M: { nome: 'Boi marruco', sigla: 'BM', rend: 0, preco: 0 }
     },
-    funrural: 1.63, senar: 0.2, ajuste: 0, fazCat: {},
+    funrural: 1.63, senar: 0.2, useFun: true, useSen: false, ajuste: 0, fazCat: {},
     folhas: [{ id: uid(), faz: 'f1', rend: {}, cells: [] }]
   };
 }
@@ -818,7 +846,7 @@ function exemplo() {
   const l = newLote();
   l.exemplo = true; l.data = '2026-08-26'; l.pecuarista = 'ABE'; l.obs = 'EXEMPLO: valores aproximados do romaneio da Alvorada. Pode apagar.';
   l.fazendas = [{ id: 'f1', nome: 'Alvorada' }];
-  l.cats.N.rend = 49.5; l.cats.N.preco = 330; l.cats.V.rend = 49.5; l.cats.V.preco = 320;
+  l.cats.B.rend = 50; l.cats.N.rend = 49.5; l.cats.N.preco = 330; l.cats.V.rend = 49.5; l.cats.V.preco = 320;
   const n = [334,327,326,339,328,329,349,331,337,371,342,331,338,348,332,355,416,381,402,323,338,354,348,367,378,344,357,353,372,398,353,389,357];
   const v = [451,402,493,449,461,348];
   l.folhas[0].cells = n.map(w => ({ w, cat: 'N', n: 1, flag: false })).concat(v.map(w => ({ w, cat: 'V', n: 1, flag: false })));
@@ -900,8 +928,7 @@ function renderHome() {
   $('#app').className = 'app';
   $('#app').innerHTML = `
     <div class="brand"><img src="${LOGO}" alt="Logo Rogério Capuci"><div><h1>RC Embarques</h1><p>Programação, pesagem e fechamento do gado</p></div></div>
-    <div class="row"><button class="btn block" data-act="pgnovo" style="flex:1">+ Novo embarque</button>
-    <button class="btn alt" data-act="novo" style="flex:1">+ Romaneio</button></div>
+    <button class="btn block mb" data-act="pgnovo">+ Novo embarque</button>
     <div class="sec">Hoje e próximos dias</div>
     ${prox.length ? prox.map(bloco).join('') : '<p class="muted">Nenhum embarque programado. Toque em “+ Novo embarque”.</p>'}
     ${ant.length ? '<div class="sec" style="margin-top:26px">Já embarcados</div>' + ant.map(bloco).join('') : ''}
@@ -987,7 +1014,7 @@ function folhaHtml(l, f, fi, multi) {
       ${active ? '<span class="tag" style="margin-left:auto">lançando aqui</span>' : `<button class="btn alt sm pick" data-act="usar" data-folha="${f.id}">Lançar nesta</button>`}
     </div>
     ${multi && l.fazModo !== 'col' && f.cells.length ? `<div class="fzfix">${used.filter(k => f.cells.some(c => c.cat === k && !c.skip)).map(k => { const cur0 = [...new Set(f.cells.filter(c => c.cat === k && !c.skip).map(c => c.fz || f.faz))]; return `<label class="pct c-${k}">${esc(l.cats[k].sigla)} de<select data-fzcat="${f.id}:${k}" aria-label="Fazenda dos ${esc(l.cats[k].nome)} desta folha">${cur0.length > 1 ? '<option value="" selected>Misturadas</option>' : ''}${l.fazendas.map(z => `<option value="${z.id}"${cur0.length === 1 && cur0[0] === z.id ? ' selected' : ''}>${esc(z.nome || 'Sem nome')}</option>`).join('')}</select></label>`; }).join('')}</div>` : ''}
-    <div class="pcts">${used.map(k => `<label class="pct c-${k}">${esc(l.cats[k].sigla)}<input inputmode="decimal" data-folhapct="${f.id}:${k}" value="${f.rend[k] === undefined ? '' : String(f.rend[k]).replace('.', ',')}" placeholder="${String(baseRend(l, f.faz, k)).replace('.', ',')}" aria-label="Rendimento ${esc(catLabel(l, k))}"><em>%</em></label>`).join('')}</div>
+    <div class="pcts">${used.map(k => `<label class="pct c-${k}">${esc(l.cats[k].sigla)}<span class="pc"><input inputmode="decimal" data-folhapct="${f.id}:${k}" value="${f.rend[k] === undefined ? '' : String(f.rend[k]).replace('.', ',')}" placeholder="${baseRend(l, f.faz, k) ? String(baseRend(l, f.faz, k)).replace('.', ',') : ''}" aria-label="Rendimento ${esc(catLabel(l, k))}"></span><em>%</em></label>`).join('')}</div>
     <div class="grid">${hd}${cells}${sums}</div>
     <div class="fo-foot"><span><b>${nf0.format(cab)}</b> cab</span><span>Total da folha <b>${nf0.format(total)} kg</b></span></div>
   </section>`;
@@ -1063,34 +1090,36 @@ function lancar() {
 
 /* ---------- Fechamento ---------- */
 function fechBlock(l, c, titulo, part) {
-  const cats = CATS.filter(k => c.per[k].cab > 0);
   const hero = `${titulo ? `<h3 style="margin:14px 0 8px">${esc(titulo)}</h3>` : ''}
   <div class="hero"><small>Valor líquido</small><div class="big">${brl(c.liquido)}</div>
     <dl><dt>Valor bruto</dt><dd>${brl(c.bruto)}</dd>
-      ${l.useFun === false ? '' : `<dt>Funrural (${nf2.format(l.funrural)}%)</dt><dd>− ${brl(c.fun)}</dd>`}
-      ${l.useSen === false ? '' : `<dt>Senar (${nf2.format(l.senar)}%)</dt><dd>− ${brl(c.sen)}</dd>`}
+      ${descSel(l) !== 'F' ? '' : `<dt>Funrural (${nf2.format(l.funrural)}%)</dt><dd>− ${brl(c.fun)}</dd>`}
+      ${descSel(l) !== 'S' ? '' : `<dt>Senar (${nf2.format(l.senar)}%)</dt><dd>− ${brl(c.sen)}</dd>`}
       ${c.ajuste ? `<dt>Desconto no fechamento</dt><dd>− ${brl(c.ajuste)}</dd>` : ''}
       <div class="sep"></div>
       <dt>${nf0.format(c.cab)} cabeças</dt><dd>${nf0.format(c.peso)} kg vivo</dd></dl></div>`;
   if (part === 'hero') return hero;
-  return `${cats.map(k => { const p = c.per[k], ct = l.cats[k]; return `<div class="card c-${k}">
+  return `${c.linhas.map(x => { const ct = l.cats[x.key], varios = x.tipos.length > 1;
+    const sub = varios || x.tipos[0] !== x.key ? `<div class="scroll-x" style="margin-top:8px"><table class="tbl fzt"><tr><th>Tipo</th><th>Cab</th><th>Peso kg</th><th>Rend.</th><th>Carcaça kg</th></tr>${x.tipos.map(k => `<tr><td><span class="chip c-${k}">${esc(l.cats[k].sigla)}</span></td><td>${nf0.format(c.per[k].cab)}</td><td>${nf0.format(c.per[k].peso)}</td><td>${nf2.format(c.per[k].rend)}%</td><td>${nf2.format(c.per[k].carc)}</td></tr>`).join('')}</table></div>` : '';
+    return `<div class="card c-${x.key}">
     <div class="cathead"><span class="chip">${esc(ct.sigla)}</span><b>${esc(ct.nome)}</b></div>
     <div class="kv">
-      <div><span>Cabeças</span><b>${nf0.format(p.cab)}</b></div>
-      <div><span>Peso vivo</span><b>${nf0.format(p.peso)} kg</b></div>
-      <div><span>Média viva</span><b>${nf1.format(p.peso / p.cab)} kg</b></div>
-      <div><span>Rendimento</span><b>${nf2.format(p.rend)}%</b></div>
-      <div><span>Carcaça</span><b>${nf2.format(p.carc)} kg</b></div>
-      <div><span>Arrobas</span><b>${nf2.format(p.arr)} @</b></div>
-      <div><span>Média carcaça</span><b>${nf2.format(p.carc / p.cab)} kg</b></div>
-      <div><span>Média @/cab</span><b>${nf2.format(p.arr / p.cab)}</b></div>
-      <div><span>Preço</span><b>${brl(+ct.preco || 0)}/@</b></div>
-      <div class="tot"><span>Valor</span><b>${brl(p.valor)}</b></div></div></div>`; }).join('')}
+      <div><span>Cabeças</span><b>${nf0.format(x.cab)}</b></div>
+      <div><span>Peso vivo</span><b>${nf0.format(x.peso)} kg</b></div>
+      <div><span>Média viva</span><b>${nf1.format(x.peso / x.cab)} kg</b></div>
+      <div><span>Rendimento</span><b>${varios ? 'por tipo' : nf2.format(x.rend) + '%'}</b></div>
+      <div><span>Carcaça</span><b>${nf2.format(x.carc)} kg</b></div>
+      <div><span>Arrobas</span><b>${nf2.format(x.arr)} @</b></div>
+      <div><span>Média carcaça</span><b>${nf2.format(x.carc / x.cab)} kg</b></div>
+      <div><span>Média @/cab</span><b>${nf2.format(x.arr / x.cab)}</b></div>
+      <div><span>Preço</span><b>${brl(x.preco)}/@</b></div>
+      <div class="tot"><span>Valor</span><b>${brl(x.valor)}</b></div></div>${sub}</div>`; }).join('')}
   ${c.flagged.length ? `<div class="card"><h3>Em observação (${c.flagged.length})</h3><ul class="obslist">${c.flagged.map(x => { const p = cellPos(x.pos); return `<li>${esc(l.cats[x.cat].nome)} · ${x.w} kg · folha ${x.folha}, coluna ${p.col}, linha ${p.row}</li>`; }).join('')}</ul></div>` : ''}`;
 }
 function missing(l, c) {
-  const m = CATS.filter(k => c.per[k].cab > 0 && !(+l.cats[k].preco > 0)).map(k => l.cats[k].nome);
-  return m.length ? `<div class="notice">Falta informar o preço (R$/@) de: ${esc(m.join(', '))}. Vá em Dados.</div>` : '';
+  const m = c.linhas.filter(x => !(x.preco > 0)).map(x => l.cats[x.key].nome);
+  const sr = c.semRend.length ? `<div class="notice">Falta informar a porcentagem (%) de: ${esc(c.semRend.map(k => l.cats[k].nome).join(', '))}. Vá em Dados.</div>` : '';
+  return sr + (m.length ? `<div class="notice">Falta informar o preço (R$/@) de: ${esc(m.join(', '))}. Vá em Dados.</div>` : '');
 }
 function fazHead(l, z, i, x) {
   return `<div class="cathead"><span class="fzb2">${i + 1}</span><b>${esc(z.nome || 'Sem nome')}</b>${x.cab ? `<span class="muted small" style="margin-left:auto">${nf0.format(x.cab)} cab · ${nf0.format(x.peso)} kg</span>` : ''}</div>`;
@@ -1119,11 +1148,11 @@ function fazValores(l) {
   }).join('') + `<p class="muted small" style="margin:0 0 10px">${l.separar ? 'No PDF sai um romaneio por fazenda, mais o fechamento geral.' : 'No PDF sai um romaneio único, com a fazenda de cada animal marcada pelo número.'}</p>`;
 }
 function descCard(l) {
-  const v = (l.useFun === false ? '' : 'F') + (l.useSen === false ? '' : 'S');
+  const v = descSel(l);
   const op = [['F', 'Funrural'], ['S', 'Senar'], ['', 'Nenhum']];
   return `<div class="card"><h3>Desconto sobre o valor bruto</h3>
     <div class="seg" role="group" aria-label="Qual desconto aplicar" style="width:100%">${op.map(o => `<button style="flex:1;padding:0 4px" data-act="desc" data-v="${o[0]}" aria-pressed="${v === o[0]}">${o[1]}</button>`).join('')}</div>
-    <p class="muted small" style="margin:8px 0 0">Funrural ${nf2.format(l.funrural)}% · Senar ${nf2.format(l.senar)}%. Os percentuais ficam em Dados.</p></div>`;
+    <p class="muted small" style="margin:8px 0 0">Funrural ${nf2.format(l.funrural)}% · Senar ${nf2.format(l.senar)}%. É um ou outro. Os percentuais ficam em Dados.</p></div>`;
 }
 function abateCard(l) {
   let RC = null; try { RC = window.parent !== window && window.parent.RC; } catch (x) {}
@@ -1196,15 +1225,15 @@ function renderDados() {
       ${CATS.map(k => { const c = l.cats[k]; return `<div class="catrow c-${k}"><span class="bar"></span>
         <input class="inp" data-cat="${k}:nome" value="${esc(c.nome)}" aria-label="Nome ${esc(c.nome)}">
         <input class="inp" data-cat="${k}:sigla" value="${esc(c.sigla)}" maxlength="3" aria-label="Sigla">
-        <input class="inp" data-cat="${k}:rend" inputmode="decimal" value="${String(c.rend).replace('.', ',')}" aria-label="Rendimento ${esc(c.nome)}">
-        <input class="inp" data-cat="${k}:preco" inputmode="decimal" value="${c.preco ? String(c.preco).replace('.', ',') : ''}" placeholder="0,00" aria-label="Preço ${esc(c.nome)}"></div>`; }).join('')}
-      <p class="muted small" style="margin:8px 0 0">O rendimento daqui vale para o lote todo. Na aba Pesagem, cada folha pode ter o seu próprio percentual. Animais marcados com ! ficam em observação.</p></div>
+        <span class="pc"><input class="inp" data-cat="${k}:rend" inputmode="decimal" value="${c.rend ? String(c.rend).replace('.', ',') : ''}" aria-label="Rendimento ${esc(c.nome)}"></span>
+        <input class="inp" data-cat="${k}:preco" ${GRUPOS.some(g => g[0] === k) ? '' : 'disabled'} inputmode="decimal" value="${c.preco ? String(c.preco).replace('.', ',') : ''}" placeholder="0,00" aria-label="Preço ${esc(c.nome)}"></div>`; }).join('')}
+      <p class="muted small" style="margin:8px 0 0">O rendimento daqui vale para o lote todo. Na aba Pesagem, cada folha pode ter o seu próprio percentual. Boi cruzado e marruco usam o preço do boi; vaca leiteira usa o da vaca. Animais marcados com ! ficam em observação.</p></div>
     ${l.fazendas.length > 1 ? `<div class="card"><h3>Porcentagem por fazenda</h3>
       <p class="muted small" style="margin:0 0 8px">Rendimento combinado com cada fazenda. Campo vazio usa o rendimento padrão da categoria.</p>
-      ${l.fazendas.map(z => `<div style="margin-bottom:10px"><b>${esc(z.nome || 'Sem nome')}</b><div class="pg-g" style="grid-template-columns:repeat(3,minmax(0,1fr))">${CATS.map(k => `<label>${esc(l.cats[k].nome)}<input class="inp" inputmode="decimal" data-fazrend="${z.id}:${k}" value="${l.fazRend && l.fazRend[z.id] && l.fazRend[z.id][k] ? String(l.fazRend[z.id][k]).replace('.', ',') : ''}" placeholder="${String(l.cats[k].rend).replace('.', ',')}"></label>`).join('')}</div></div>`).join('')}</div>` : ''}
+      ${l.fazendas.map(z => `<div style="margin-bottom:10px"><b>${esc(z.nome || 'Sem nome')}</b><div class="pg-g" style="grid-template-columns:repeat(3,minmax(0,1fr))">${CATS.map(k => `<label>${esc(l.cats[k].nome)}<span class="pc"><input class="inp" inputmode="decimal" data-fazrend="${z.id}:${k}" value="${l.fazRend && l.fazRend[z.id] && l.fazRend[z.id][k] ? String(l.fazRend[z.id][k]).replace('.', ',') : ''}" placeholder="${l.cats[k].rend ? String(l.cats[k].rend).replace('.', ',') : ''}"></span></label>`).join('')}</div></div>`).join('')}</div>` : ''}
     <div class="card"><h3>Descontos sobre o valor bruto</h3>
-      <div class="row"><label class="field" style="flex:1"><span>Funrural %</span><input class="inp" data-bind="funrural" inputmode="decimal" value="${String(l.funrural).replace('.', ',')}"></label>
-      <label class="field" style="flex:1"><span>Senar %</span><input class="inp" data-bind="senar" inputmode="decimal" value="${String(l.senar).replace('.', ',')}"></label></div>
+      <div class="row"><label class="field" style="flex:1"><span>Funrural %</span><span class="pc"><input class="inp" data-bind="funrural" inputmode="decimal" value="${String(l.funrural).replace('.', ',')}"></span></label>
+      <label class="field" style="flex:1"><span>Senar %</span><span class="pc"><input class="inp" data-bind="senar" inputmode="decimal" value="${String(l.senar).replace('.', ',')}"></span></label></div>
       <label class="field"><span>Desconto extra no fechamento (R$)</span><input class="inp" data-bind="ajuste" inputmode="decimal" value="${l.ajuste ? String(l.ajuste).replace('.', ',') : ''}" placeholder="0,00"></label></div>`;
 }
 
@@ -1212,11 +1241,12 @@ function renderDados() {
 function resumoTexto(l) {
   const c = calc(l, null);
   const L = [`*RC Embarques · Romaneio*`, `Pecuarista: ${l.pecuarista || '-'}`, `Fazenda: ${fazList(l)}`, `Data: ${fmtDate(l.data)}`, ''];
-  CATS.filter(k => c.per[k].cab > 0).forEach(k => {
-    const p = c.per[k];
-    L.push(`${l.cats[k].nome}: ${nf0.format(p.cab)} cab · ${nf0.format(p.peso)} kg · rend ${nf2.format(p.rend)}% · ${nf2.format(p.arr)} @ x ${brl(+l.cats[k].preco || 0)} = ${brl(p.valor)}`);
+  c.linhas.forEach(x => {
+    const varios = x.tipos.length > 1;
+    L.push(`${l.cats[x.key].nome}: ${nf0.format(x.cab)} cab · ${nf0.format(x.peso)} kg · ${varios ? '' : 'rend ' + nf2.format(x.rend) + '% · '}${nf2.format(x.arr)} @ x ${brl(x.preco)} = ${brl(x.valor)}`);
+    if (varios || x.tipos[0] !== x.key) x.tipos.forEach(k => L.push(`  • ${l.cats[k].nome}: ${nf0.format(c.per[k].cab)} cab · ${nf0.format(c.per[k].peso)} kg · rend ${nf2.format(c.per[k].rend)}%`));
   });
-  L.push('', `Total: ${nf0.format(c.cab)} cab · ${nf0.format(c.peso)} kg vivo`, `Bruto: ${brl(c.bruto)}`, ...(l.useFun === false ? [] : [`Funrural ${nf2.format(l.funrural)}%: - ${brl(c.fun)}`]), ...(l.useSen === false ? [] : [`Senar ${nf2.format(l.senar)}%: - ${brl(c.sen)}`]));
+  L.push('', `Total: ${nf0.format(c.cab)} cab · ${nf0.format(c.peso)} kg vivo`, `Bruto: ${brl(c.bruto)}`, ...(descSel(l) !== 'F' ? [] : [`Funrural ${nf2.format(l.funrural)}%: - ${brl(c.fun)}`]), ...(descSel(l) !== 'S' ? [] : [`Senar ${nf2.format(l.senar)}%: - ${brl(c.sen)}`]));
   if (c.ajuste) L.push(`Desconto: - ${brl(c.ajuste)}`);
   L.push(`*Líquido: ${brl(c.liquido)}*`);
   if (l.fazendas.length > 1) { L.push('', 'Por fazenda:'); l.fazendas.forEach(z => { const x = calc(l, z.id); if (x.cab) L.push(`${z.nome || 'Sem nome'}: ${nf0.format(x.cab)} cab · ${nf0.format(x.peso)} kg · líquido ${brl(x.liquido)}`); }); }
@@ -1421,10 +1451,9 @@ function buildPdfN(l, lvl, modo) {
     cols.forEach(cl => doc.text(cl[0], cl[1], y, { align: cl[2] === 'r' ? 'right' : 'left' }));
     doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(M, y + 1.5, W - M, y + 1.5); y += 6 * FS;
     doc.setFontSize(10.5); doc.setTextColor(...INK);
-    CATS.filter(k => c.per[k].cab > 0).forEach(k => {
-      const p = c.per[k];
-      doc.setFillColor(...hexRgb(CAT_HEX[k])); doc.rect(M, y - 3, 2.4, 3.6, 'F');
-      doc.setFont('helvetica', 'bold'); doc.text(l.cats[k].nome, M + 4, y); doc.setFont('helvetica', 'normal');
+    c.linhas.forEach(p => {
+      doc.setFillColor(...hexRgb(CAT_HEX[p.key])); doc.rect(M, y - 3, 2.4, 3.6, 'F');
+      doc.setFont('helvetica', 'bold'); doc.text(l.cats[p.key].nome, M + 4, y); doc.setFont('helvetica', 'normal');
       doc.text(nf0.format(p.cab), 110, y, { align: 'right' }); doc.text(nf0.format(p.peso), 156, y, { align: 'right' }); doc.text(nf1.format(p.peso / p.cab), W - M, y, { align: 'right' });
       y += 6.5 * FS;
     });
@@ -1441,23 +1470,33 @@ function buildPdfN(l, lvl, modo) {
   }
   function fechPdf(c, y, titulo) {
     if (SO) return pesoPdf(c, y, titulo.replace(/^Fechamento/, 'Resumo de pesos'));
-    if (y + 70 * FS > PH) { doc.addPage(); y = M + 4; }
+    if (y + (70 + 5 * c.linhas.reduce((a, x) => a + x.tipos.length, 0)) * FS > PH) { doc.addPage(); y = M + 4; }
     doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...GREEN); doc.text(titulo, M, y + 4); y += 8;
     const cols = [['Categoria', M, 'l'], ['Cab', 62, 'r'], ['Peso vivo', 86, 'r'], ['Rend.', 104, 'r'], ['Carcaça kg', 128, 'r'], ['@', 146, 'r'], ['R$/@', 164, 'r'], ['Valor', W - M, 'r']];
     doc.setFontSize(8); doc.setTextColor(...MUTE);
     cols.forEach(cl => doc.text(cl[0], cl[1], y, { align: cl[2] === 'r' ? 'right' : 'left' }));
     doc.setDrawColor(...GREEN); doc.setLineWidth(0.3); doc.line(M, y + 1.5, W - M, y + 1.5); y += 6 * FS;
     doc.setFontSize(9.5); doc.setTextColor(...INK);
-    CATS.filter(k => c.per[k].cab > 0).forEach(k => {
-      const p = c.per[k];
-      doc.setFillColor(...hexRgb(CAT_HEX[k])); doc.rect(M, y - 3, 2.4, 3.6, 'F');
-      doc.setFont('helvetica', 'bold'); doc.text(l.cats[k].nome, M + 4, y);
+    c.linhas.forEach(p => {
+      const varios = p.tipos.length > 1;
+      doc.setFontSize(9.5); doc.setTextColor(...INK);
+      doc.setFillColor(...hexRgb(CAT_HEX[p.key])); doc.rect(M, y - 3, 2.4, 3.6, 'F');
+      doc.setFont('helvetica', 'bold'); doc.text(l.cats[p.key].nome, M + 4, y);
       doc.setFont('helvetica', 'normal');
       doc.text(nf0.format(p.cab), 62, y, { align: 'right' }); doc.text(nf0.format(p.peso), 86, y, { align: 'right' });
-      doc.text(nf2.format(p.rend), 104, y, { align: 'right' }); doc.text(nf2.format(p.carc), 128, y, { align: 'right' });
-      doc.text(nf2.format(p.arr), 146, y, { align: 'right' }); doc.text(nf2.format(+l.cats[k].preco || 0), 164, y, { align: 'right' });
+      doc.text(varios ? '-' : nf2.format(p.rend), 104, y, { align: 'right' }); doc.text(nf2.format(p.carc), 128, y, { align: 'right' });
+      doc.text(nf2.format(p.arr), 146, y, { align: 'right' }); doc.text(nf2.format(p.preco), 164, y, { align: 'right' });
       doc.text(nf2.format(p.valor), W - M, y, { align: 'right' });
       y += 6 * FS;
+      if (varios || p.tipos[0] !== p.key) {
+        doc.setFontSize(8); doc.setTextColor(...MUTE);
+        p.tipos.forEach(k => { const t = c.per[k];
+          doc.text(l.cats[k].nome, M + 8, y - 1.5); doc.text(nf0.format(t.cab), 62, y - 1.5, { align: 'right' }); doc.text(nf0.format(t.peso), 86, y - 1.5, { align: 'right' });
+          doc.text(nf2.format(t.rend), 104, y - 1.5, { align: 'right' }); doc.text(nf2.format(t.carc), 128, y - 1.5, { align: 'right' });
+          y += 4.5 * FS; });
+        y += 1;
+        doc.setFontSize(9.5); doc.setTextColor(...INK);
+      }
     });
     doc.line(M, y - 3, W - M, y - 3);
     doc.setFont('helvetica', 'bold');
@@ -1466,8 +1505,8 @@ function buildPdfN(l, lvl, modo) {
     y += 9 * FS;
     const line = (t, v, bold) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(bold ? 12 : 10); doc.text(t, 110, y); doc.text(v, W - M, y, { align: 'right' }); y += (bold ? 7 : 5.5) * FS; };
     line('Valor bruto', brl(c.bruto));
-    if (l.useFun !== false) line('Funrural (' + nf2.format(l.funrural) + '%)', '- ' + brl(c.fun));
-    if (l.useSen !== false) line('Senar (' + nf2.format(l.senar) + '%)', '- ' + brl(c.sen));
+    if (descSel(l) === 'F') line('Funrural (' + nf2.format(l.funrural) + '%)', '- ' + brl(c.fun));
+    if (descSel(l) === 'S') line('Senar (' + nf2.format(l.senar) + '%)', '- ' + brl(c.sen));
     if (c.ajuste) line('Desconto no fechamento', '- ' + brl(c.ajuste));
     doc.setDrawColor(...INK); doc.line(110, y - 3.5, W - M, y - 3.5);
     doc.setTextColor(...GREEN); line('Valor líquido', brl(c.liquido), true); doc.setTextColor(...INK);
@@ -1564,6 +1603,8 @@ const somaDias = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); con
 function rotuloDia(iso) { const h = hojeLocal(); const dm = iso ? iso.slice(8) + '/' + iso.slice(5, 7) : ''; const ds = diaSemana(iso); const cap = ds ? ds[0].toUpperCase() + ds.slice(1) : '';
   if (iso === h) return 'Hoje · ' + ds + ', ' + dm; if (iso === somaDias(h, 1)) return 'Amanhã · ' + ds + ', ' + dm; if (iso === somaDias(h, -1)) return 'Ontem · ' + ds + ', ' + dm; return cap + ', ' + dm + (iso && iso.slice(0, 4) !== h.slice(0, 4) ? '/' + iso.slice(0, 4) : ''); }
 const PG = [['B', 'Bois'], ['V', 'Vacas'], ['N', 'Novilhas'], ['F', 'Fêmeas']];
+const PGP = [['B', 'Boi'], ['V', 'Vaca'], ['N', 'Novilha']];
+function pgPreco(pr, k) { if (pr.preco && pr.preco[k] !== undefined) return +pr.preco[k] || 0; const l = DB.lotes.find(x => x.progId === pr.id); return l ? +l.cats[k].preco || 0 : 0; }
 const PGR = [['B', 'Boi'], ['V', 'Vaca'], ['N', 'Novilha'], ['C', 'Boi cruzado'], ['L', 'Vaca leiteira'], ['M', 'Boi marruco']];
 const pgRend = it => PGR.filter(([k]) => it.rend && +it.rend[k] > 0);
 const PG1 = { B: 'boi', V: 'vaca', N: 'novilha', F: 'fêmea' };
@@ -1665,13 +1706,16 @@ function renderProgEdit() {
     <div class="card"><label class="field"><span>Pecuarista</span><input class="inp" id="pg-pec" value="${esc(pr.pecuarista)}" placeholder="Ex.: Sônia Ramalho" autocapitalize="words"></label>
       <label class="field"><span>Frigorífico (destino)</span><input class="inp" id="pg-frig" value="${esc(pr.frigorifico || '')}" placeholder="Ex.: Frigol" autocomplete="off"></label>
       <label class="field"><span>Data do embarque</span><input class="inp" type="date" id="pg-data" value="${esc(pr.data)}"></label>
+      <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Preço da @ (R$)</div>
+      <div class="pg-g" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:4px">${PGP.map(([k, n]) => `<label>${n}<input class="inp" inputmode="decimal" data-pgp="${k}" value="${pgPreco(pr, k) ? String(pgPreco(pr, k)).replace('.', ',') : ''}" placeholder="0,00"></label>`).join('')}</div>
+      <p class="muted small" style="margin:6px 0 10px">Boi cruzado e marruco usam o preço do boi; vaca leiteira usa o da vaca.</p>
       <div id="pg-st">${pgStHtml(pr)}</div><h3 style="margin-top:4px">Total programado</h3><div id="pg-tot">${pgTotHtml(pr)}</div></div>
     ${pr.itens.map(it => `<div class="pg-fz" data-it="${it.id}">
       <div class="row" style="flex-wrap:nowrap"><label class="field" style="flex:1;margin:0"><span>Fazenda</span><input class="inp" data-pgf="faz" data-id="${it.id}" value="${esc(it.faz)}" placeholder="Nome da fazenda" autocapitalize="words"></label></div>
       <label class="field" style="margin:8px 0 0"><span>Embarca em (se for outra fazenda)</span><input class="inp" data-pgf="local" data-id="${it.id}" value="${esc(it.local)}" placeholder="Ex.: Aurora III" autocapitalize="words"></label>
       <div class="pg-g">${PG.map(([k, n]) => `<label>${n}<input class="inp" inputmode="numeric" pattern="[0-9]*" data-pgf="${k}" data-id="${it.id}" value="${+it[k] || ''}" placeholder="0"></label>`).join('')}</div>
       <div style="margin-top:10px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Porcentagem combinada (%)</div>
-      <div class="pg-g" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:4px">${PGR.map(([k, n]) => `<label>${n}<input class="inp" inputmode="decimal" data-pgr="${k}" data-id="${it.id}" value="${it.rend && it.rend[k] ? String(it.rend[k]).replace('.', ',') : ''}" placeholder="—"></label>`).join('')}</div>
+      <div class="pg-g" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:4px">${PGR.map(([k, n]) => `<label>${n}<span class="pc"><input class="inp" inputmode="decimal" data-pgr="${k}" data-id="${it.id}" value="${it.rend && it.rend[k] ? String(it.rend[k]).replace('.', ',') : ''}" ></span></label>`).join('')}</div>
       <div class="pg-ft"><span class="pg-sub">${pgSoma(it)} animais</span><button class="btn alt sm" data-act="pgdelfaz" data-id="${it.id}">Remover fazenda</button></div>
       <div class="pg-w">${pgPwHtml(pr, it)}</div></div>`).join('')}
     <button class="btn alt block mb" data-act="pgaddfaz">+ Adicionar fazenda</button>
@@ -1700,6 +1744,7 @@ document.addEventListener('click', ev => {
     let l = DB.lotes.find(x => x.progId === pr.id) || (pr.pecuarista ? DB.lotes.find(x => !x.progId && x.data === pr.data && norm(x.pecuarista) === norm(pr.pecuarista)) : null);
     if (!l) { l = newLote(); l.data = pr.data; l.pecuarista = pr.pecuarista || ''; l.frigorifico = pr.frigorifico || ''; const nomes = []; pr.itens.forEach(it => { if (it.faz && !nomes.some(n => norm(n) === norm(it.faz))) nomes.push(it.faz); });
       if (nomes.length) l.fazendas = nomes.map((n, i) => ({ id: 'f' + (i + 1), nome: n })); DB.lotes.push(l); toast('Romaneio criado com as fazendas e porcentagens da programação'); }
+    PGP.forEach(([k]) => { const v = pr.preco && +pr.preco[k]; if (v > 0) aplicaPreco(l, k, v); });
     l.progId = pr.id; l.fazRend = l.fazRend || {}; if (pr.frigorifico && !l.frigorifico) l.frigorifico = pr.frigorifico;
     pr.itens.forEach(it => { if (!it.faz) return; let z = l.fazendas.find(x => norm(x.nome) === norm(it.faz)); if (!z) { if (l.fazendas.length === 1 && !l.fazendas[0].nome) { z = l.fazendas[0]; z.nome = it.faz; } else { z = { id: uid(), nome: it.faz }; l.fazendas.push(z); } }
       PGR.forEach(([k]) => { const v = it.rend && +it.rend[k]; if (v > 0) { l.fazRend[z.id] = l.fazRend[z.id] || {}; if (!(l.fazRend[z.id][k] > 0)) l.fazRend[z.id][k] = v; if (l.fazendas.length === 1) l.cats[k].rend = v; } }); });
@@ -1727,6 +1772,7 @@ document.addEventListener('input', ev => {
   if (t.id === 'pg-frig') { pr.frigorifico = t.value; save(); return; }
   if (t.id === 'pg-pec') { pr.pecuarista = t.value; save(); document.getElementById('pg-ttl').textContent = pr.pecuarista || 'Novo embarque'; document.querySelectorAll('.pg-fz').forEach(b => { const it = pr.itens.find(x => x.id === b.dataset.it); b.querySelector('.pg-w').innerHTML = pgPwHtml(pr, it); }); return; }
   if (t.id === 'pg-data') { if (t.value) { pr.data = t.value; save(); document.querySelector('.topbar .ttl span').textContent = diaSemana(pr.data) + ', ' + fmtDate(pr.data); document.querySelectorAll('.pg-fz').forEach(b => { const it = pr.itens.find(x => x.id === b.dataset.it); b.querySelector('.pg-w').innerHTML = pgPwHtml(pr, it); }); } return; }
+  if (t.dataset.pgp) { const k = t.dataset.pgp, v = num(t.value); pr.preco = pr.preco || {}; pr.preco[k] = v; pgLotes(pr).forEach(l => aplicaPreco(l, k, v)); save(); return; }
   if (t.dataset.pgr) { const it = pr.itens.find(x => x.id === t.dataset.id); if (!it) return; it.rend = it.rend || {}; if (t.value.trim() === '') delete it.rend[t.dataset.pgr]; else it.rend[t.dataset.pgr] = num(t.value); save(); return; }
   const f = t.dataset.pgf; if (!f) return; const it = pr.itens.find(x => x.id === t.dataset.id); if (!it) return;
   if (f === 'faz' || f === 'local') it[f] = t.value;
@@ -1799,7 +1845,12 @@ document.addEventListener('input', ev => {
   const t = ev.target, l = cur(); if (!l || view !== 'edit') return;
   if (t.dataset.bind) { const k = t.dataset.bind; l[k] = (k === 'funrural' || k === 'senar' || k === 'ajuste') ? num(t.value) : t.value; save(); renderMini(); }
   else if (t.dataset.faznome) { l.fazendas.find(z => z.id === t.dataset.faznome).nome = t.value; save(); }
-  else if (t.dataset.cat) { const [k, f] = t.dataset.cat.split(':'); l.cats[k][f] = (f === 'rend' || f === 'preco') ? num(t.value) : t.value; save(); renderMini(); }
+  else if (t.dataset.cat) { const [k, f] = t.dataset.cat.split(':');
+    if (f === 'preco') { const v = num(t.value); aplicaPreco(l, k, v);
+      GRUPOS.find(g => g[0] === k)[1].forEach(o => { if (o !== k) { const i = document.querySelector(`[data-cat="${o}:preco"]`); if (i) i.value = t.value; } });
+      const pr = DB.progs.find(x => x.id === l.progId); if (pr) { pr.preco = pr.preco || {}; pr.preco[k] = v; } }
+    else l.cats[k][f] = f === 'rend' ? num(t.value) : t.value;
+    save(); renderMini(); }
   else if (t.dataset.fazrend) { const [zid, k] = t.dataset.fazrend.split(':'); l.fazRend = l.fazRend || {}; l.fazRend[zid] = l.fazRend[zid] || {}; if (t.value.trim() === '') delete l.fazRend[zid][k]; else l.fazRend[zid][k] = num(t.value); save(); renderMini(); }
   else if (t.dataset.folhapct) { const [fid, k] = t.dataset.folhapct.split(':'); const f = getFolha(l, fid); if (t.value.trim() === '') delete f.rend[k]; else f.rend[k] = num(t.value); save(); renderMini(); }
 });

@@ -194,7 +194,7 @@ p { margin: 0 0 10px; line-height: 1.4; }
       var mp = function (id) { return map[id] || id; };
       l.fazendas.forEach(function (z) { z.id = mp(z.id); });
       l.folhas.forEach(function (f) { f.faz = mp(f.faz); f.cells.forEach(function (c) { if (c.fz) c.fz = mp(c.fz); }); });
-      ['progId', 'frigorifico', 'comprador', 'obs', 'cats', 'funrural', 'senar', 'ajuste', 'pecuarista', 'data', 'criado', 'separar', 'modo'].forEach(function (k) { if (old[k] !== undefined) l[k] = old[k]; });
+      ['progId', 'frigorifico', 'comprador', 'obs', 'cats', 'funrural', 'senar', 'useFun', 'useSen', 'ajuste', 'pecuarista', 'data', 'criado', 'separar', 'modo'].forEach(function (k) { if (old[k] !== undefined) l[k] = old[k]; });
       if (old.fazRend) { l.fazRend = {}; Object.keys(old.fazRend).forEach(function (k) { if (l.fazendas.some(function (z) { return z.id === k; })) l.fazRend[k] = old.fazRend[k]; }); }
       l.id = old.id; d.lotes[d.lotes.indexOf(old)] = l; return true;
     }

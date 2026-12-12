@@ -63,6 +63,12 @@ Depois de cada mudança, atualize a seção 9 (histórico).
 
 ## 7. Regras de cálculo usadas
 
+**Embarque**
+- Preço da @ por Boi, Vaca e Novilha, lançado no Novo embarque. Boi cruzado e marruco usam o preço do boi; vaca leiteira usa o da vaca.
+- Cada tipo é calculado com o seu percentual e depois somado no grupo (nunca média de rendimento). As porcentagens começam em branco; se faltar, o fechamento avisa.
+- Desconto: **Funrural (1,63%) ou Senar (0,2%)**, nunca os dois. Padrão: Funrural.
+
+**Abate**
 - **Média na fazenda** = peso na fazenda ÷ cabeças.
 - **Peso esperado** = peso na fazenda × rendimento esperado. **Esperado por cabeça** = peso esperado ÷ cabeças.
 - **Carcaça:** pode ser digitada como total do lote ou média por cabeça. O app reconhece se o valor digitado parece ser de outro tipo e corrige sozinho (aparece um aviso).
