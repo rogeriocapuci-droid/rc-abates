@@ -122,3 +122,10 @@ Depois de cada mudança, atualize a seção 9 (histórico).
 - **Sumiram os lançamentos:** confira se abriu o mesmo endereço de antes. Se não, use a cópia automática ou o arquivo de backup (seção 2).
 - **Tela em branco depois de atualizar:** suba de novo o `index.html` e o `sw.js` juntos, da mesma versão.
 - **Número estranho no resultado:** confira se a carcaça está como total ou média (o app avisa quando corrige sozinho) e se o rendimento esperado está certo.
+
+## Aba Fechamento (v32)
+- Zanchetta, peso vivo na fazenda. Lançamento manual do acerto: peso morto, total líquido e descontos.
+- Devolução do pecuarista = líquido do acerto − líquido combinado na fazenda.
+- Desconto do frigorífico: se não marcar "Cobrar do pecuarista", fica com o comprador; se marcar, entra na devolução já sem o Funrural/Senar.
+- Comissão (a confirmar): porcentagem sobre a arroba × quantidade de animais.
+- Regra para prejuízo ainda não definida. Peso vivo no frigorífico e outros frigoríficos ainda não entraram.

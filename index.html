@@ -21,7 +21,7 @@ body { display: flex; flex-direction: column; height: 100dvh; padding-top: env(s
 .frames iframe, .frames .panel { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
 .frames [hidden] { display: none !important; }
 .panel { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px 24px; }
-.tabbar { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.tabbar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
 .tabbar button { border: 0; background: none; color: var(--muted); min-height: 54px; font: 700 12px/1.2 inherit; display: grid; place-items: center; gap: 2px; padding: 6px 0; letter-spacing: .02em; }
 .tabbar button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar button[aria-selected="true"] { color: var(--green); }
@@ -50,20 +50,22 @@ p { margin: 0 0 10px; line-height: 1.4; }
 <div class="frames">
   <iframe id="f-emb" src="embarques.html" title="Embarque" hidden></iframe>
   <iframe id="f-aba" src="abate.html" title="Abate" hidden></iframe>
+  <iframe id="f-fec" src="fechamento.html" title="Fechamento" hidden></iframe>
   <section class="panel" id="p-bkp" hidden></section>
 </div>
 <nav class="tabbar" role="tablist">
   <button role="tab" data-tab="emb"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.7"/><circle cx="17" cy="17.5" r="1.7"/></svg><span>Embarque</span></button>
   <button role="tab" data-tab="aba"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11zM9 20v-6h6v6"/></svg><span>Abate</span></button>
+  <button role="tab" data-tab="fec"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h4"/></svg><span>Fechamento</span></button>
   <button role="tab" data-tab="bkp"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg><span>Backup</span></button>
 </nav>
 <script>
 (function () {
   'use strict';
-  var EK = 'rc_embarques_v1', AK = 'abate.v1', LK = 'rcgado.ultimoBackup', TK = 'rcgado.aba';
+  var EK = 'rc_embarques_v1', AK = 'abate.v1', LK = 'rcgado.ultimoBackup', FK = 'rc_fech_v1', TK = 'rcgado.aba';
   var $ = function (s) { return document.querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var panes = { emb: $('#f-emb'), aba: $('#f-aba'), bkp: $('#p-bkp') };
+  var panes = { emb: $('#f-emb'), aba: $('#f-aba'), fec: $('#f-fec'), bkp: $('#p-bkp') };
   var cur = 'emb';
 
   function go(t) {
@@ -72,6 +74,7 @@ p { margin: 0 0 10px; line-height: 1.4; }
     document.querySelectorAll('.tabbar button').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.tab === t)); });
     try { localStorage.setItem(TK, t); } catch (e) {}
     if (t === 'bkp') renderBkp();
+    if (t === 'fec') { try { $('#f-fec').contentWindow.RC_FECH.atualizar(); } catch (e) {} }
     if (t === 'aba') { try { $('#f-aba').contentWindow.RC_ABATE.atualizar(); } catch (e) {} }
   }
   document.querySelector('.tabbar').addEventListener('click', function (e) { var b = e.target.closest('button[data-tab]'); if (b) go(b.dataset.tab); });
@@ -134,7 +137,19 @@ p { margin: 0 0 10px; line-height: 1.4; }
     return out.sort(function (a, b) { return a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }); });
   }
   function abateWin() { return $('#f-aba').contentWindow; }
+  var NOMES_LINHA = { B: 'boi', N: 'novilha', V: 'vaca', C: 'boi cruzado', L: 'vaca leiteira', M: 'boi marruco' };
+  function fechamento() {
+    var calc = null; try { calc = $('#f-emb').contentWindow.calc; } catch (e) {}
+    if (typeof calc !== 'function') return null;
+    return realE(readE()).map(function (l) {
+      var c = calc(l, null);
+      var nomes = (l.fazendas || []).map(function (z) { return z.nome; }).filter(Boolean);
+      return { id: l.id, data: l.data, pec: l.pecuarista || '', fazs: nomes.join(', '), frig: l.frigorifico || '', cab: c.cab, peso: c.peso, carc: c.carc, bruto: c.bruto, fun: c.fun, sen: c.sen, ajuste: c.ajuste, liquido: c.liquido, semRend: c.semRend.length > 0,
+        linhas: c.linhas.map(function (x) { return { nome: NOMES_LINHA[x.key] || x.key, cab: x.cab, preco: x.preco }; }) };
+    }).filter(function (r) { return r.cab > 0; }).sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : 0; });
+  }
   window.RC = {
+    fechamento: fechamento,
     romaneios: romaneios, grupos: grupos, progs: progs, nomes: nomes,
     ligados: function (id) { try { return abateWin().RC_ABATE.ligados(id); } catch (e) { return []; } },
     frigorifico: function () { try { return abateWin().RC_ABATE.frigorifico(); } catch (e) { return ''; } },
@@ -145,18 +160,21 @@ p { margin: 0 0 10px; line-height: 1.4; }
   /* ---------- leitura/escrita dos dois bancos (mesma origem) ---------- */
   function readE() { try { var d = JSON.parse(localStorage.getItem(EK)); if (d && Array.isArray(d.lotes)) { d.progs = Array.isArray(d.progs) ? d.progs : []; return d; } } catch (e) {} return { lotes: [], progs: [] }; }
   function readA() { try { var m = JSON.parse(localStorage.getItem(AK)); return (m && m.recs) || {}; } catch (e) { return {}; } }
+  function readF() { try { return JSON.parse(localStorage.getItem(FK)) || {}; } catch (e) { return {}; } }
+  function writeF(d) { localStorage.setItem(FK, JSON.stringify(d || {})); }
+  function mergeF(src) { var d = readF(), n = 0; Object.keys(src || {}).forEach(function (id) { if (!d[id]) { d[id] = src[id]; n++; } }); if (n) writeF(d); return n; }
   function writeE(d) { localStorage.setItem(EK, JSON.stringify(d)); }
   function writeA(recs) { localStorage.setItem(AK, JSON.stringify({ recs: recs })); }
   var realE = function (d) { return d.lotes.filter(function (l) { return !l.exemplo; }); };
   function counts() { var e = readE(), a = readA(); return { rom: realE(e).length, prog: e.progs.length, aba: Object.keys(a).length }; }
-  function recarregar() { ['f-emb', 'f-aba'].forEach(function (id) { try { $('#' + id).contentWindow.location.reload(); } catch (e) { $('#' + id).src = $('#' + id).src; } }); }
+  function recarregar() { ['f-emb', 'f-aba', 'f-fec'].forEach(function (id) { try { $('#' + id).contentWindow.location.reload(); } catch (e) { $('#' + id).src = $('#' + id).src; } }); }
 
   /* ---------- cópias automáticas (1 por dia, 30 dias) ---------- */
   function hoje() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function idb() { return new Promise(function (res, rej) { if (!window.indexedDB) return rej(); var q = indexedDB.open('rcgado-bkp', 1); q.onupgradeneeded = function () { q.result.createObjectStore('snaps', { keyPath: 'dia' }); }; q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(); }; }); }
   function snapSave(tag) {
     var c = counts(); if (!c.rom && !c.prog && !c.aba) return Promise.resolve();
-    var rec = { dia: hoje() + (tag ? '~' + tag : ''), ts: Date.now(), c: c, e: readE(), a: readA() };
+    var rec = { dia: hoje() + (tag ? '~' + tag : ''), ts: Date.now(), c: c, e: readE(), a: readA(), f: readF() };
     return idb().then(function (db) { return new Promise(function (res) { var st = db.transaction('snaps', 'readwrite').objectStore('snaps'); st.put(rec); st.getAllKeys().onsuccess = function (ev) { var ks = ev.target.result.sort(); while (ks.length > 30) st.delete(ks.shift()); }; db.transaction('snaps').oncomplete = res; setTimeout(res, 400); }); }).catch(function () {});
   }
   function snapList() { return idb().then(function (db) { return new Promise(function (res) { var out = [], q = db.transaction('snaps').objectStore('snaps').openCursor(); q.onsuccess = function () { var c = q.result; if (c) { out.push({ dia: c.value.dia, ts: c.value.ts, c: c.value.c }); c.continue(); } else res(out.sort(function (a, b) { return a.dia < b.dia ? 1 : -1; })); }; q.onerror = function () { res([]); }; }); }).catch(function () { return []; }); }
@@ -175,7 +193,7 @@ p { margin: 0 0 10px; line-height: 1.4; }
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: 'application/json' })); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); return true;
   }
   async function exportar() {
-    var j = { app: 'rcgado', versao: 1, exportado: new Date().toISOString(), embarques: { lotes: realE(readE()), progs: readE().progs }, abate: readA() };
+    var j = { app: 'rcgado', versao: 1, exportado: new Date().toISOString(), embarques: { lotes: realE(readE()), progs: readE().progs }, abate: readA(), fechamento: readF() };
     var ok = await salvarArquivo('rc-gado-backup-' + hoje() + '.json', JSON.stringify(j));
     if (ok) { try { localStorage.setItem(LK, String(Date.now())); } catch (e) {} await renderBkp(); msg('Backup geral salvo. Guarde o arquivo no app Arquivos ou envie para você mesmo.', true); }
   }
@@ -215,7 +233,7 @@ p { margin: 0 0 10px; line-height: 1.4; }
       var f = files[i], j;
       try { j = JSON.parse(await f.text()); } catch (e) { erro.push(f.name + ': arquivo ilegível'); continue; }
       var tipo = null;
-      if (j && j.app === 'rcgado') { var a = mergeE(j.embarques || {}), b = mergeA(j.abate || {}); tot.rom += a.rom; tot.prog += a.prog; tot.aba += b.aba; tot.ja += a.ja + b.ja; tipo = 'backup geral'; }
+      if (j && j.app === 'rcgado') { var a = mergeE(j.embarques || {}), b = mergeA(j.abate || {}); mergeF(j.fechamento); tot.rom += a.rom; tot.prog += a.prog; tot.aba += b.aba; tot.ja += a.ja + b.ja; tipo = 'backup geral'; }
       else if (j && Array.isArray(j.lotes)) { var c = mergeE(j); tot.rom += c.rom; tot.prog += c.prog; tot.ja += c.ja; tipo = 'backup do embarque'; }
       else if (j && j.recs && typeof j.recs === 'object') { var d = mergeA(j.recs); tot.aba += d.aba; tot.ja += d.ja; tipo = 'backup do abate'; }
       if (!tipo) erro.push(f.name + ': não é um backup do embarque nem do abate'); else out.push(f.name + ' (' + tipo + ')');
@@ -266,7 +284,7 @@ p { margin: 0 0 10px; line-height: 1.4; }
     document.querySelectorAll('[data-rest]').forEach(function (b) { b.onclick = async function () {
       if (!confirm('Restaurar a cópia de ' + b.dataset.rest.replace('~', ' · ') + '? O que está no app agora será trocado (antes, o app guarda uma cópia de segurança).')) return;
       var s = await snapGet(b.dataset.rest); if (!s) { msg('Não consegui ler essa cópia.', false); return; }
-      await snapSave('antes'); writeE(s.e); writeA(s.a); recarregar(); await renderBkp(); msg('Cópia restaurada.', true); }; });
+      await snapSave('antes'); writeE(s.e); writeA(s.a); if (s.f) writeF(s.f); recarregar(); await renderBkp(); msg('Cópia restaurada.', true); }; });
   }
 
   var t0 = 'emb'; try { t0 = localStorage.getItem(TK) || 'emb'; } catch (e) {}

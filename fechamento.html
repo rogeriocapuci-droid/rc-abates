@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Fechamento</title>
+<style>
+:root { --bg:#f1f4ee; --surface:#fff; --ink:#15231a; --muted:#56665b; --line:#d2dacd; --green:#1d5f31; --danger:#b3261e; --warn:#a84b00; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0f1711; --surface:#17221a; --ink:#e9f0e5; --muted:#9cae9f; --line:#2b3b2f; --green:#4fbf70; --danger:#f2877f; --warn:#f2a45c; } }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { padding: 14px 16px 40px; max-width: 640px; margin: 0 auto; }
+h1 { font-size: 24px; margin: 4px 0 6px; }
+h2 { font-size: 16px; margin: 0 0 8px; }
+p { margin: 0 0 10px; line-height: 1.4; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.card { display: block; width: 100%; text-align: left; color: inherit; font: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 12px 0; }
+.linha { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.linha:first-of-type { border-top: 0; }
+.linha b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.linha.total { font-size: 19px; font-weight: 700; color: var(--green); }
+.ruim { color: var(--danger); } .aviso { color: var(--warn); font-weight: 700; }
+label { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin: 10px 0 4px; }
+input, select { width: 100%; min-height: 46px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); font-size: 18px; padding: 0 12px; }
+label.marca { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; color: var(--ink); }
+label.marca input { width: 24px; min-height: 24px; flex: none; }
+.item { border-top: 1px solid var(--line); padding: 12px 0; }
+.botoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.voltar { border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 10px; min-height: 42px; padding: 0 14px; font-weight: 700; font-size: 15px; }
+</style></head>
+<body><main id="app"></main>
+<script>
+(function () {
+  'use strict';
+  var KEY = 'rc_fech_v1', aberto = null;
+  var app = document.getElementById('app');
+  var nf = function (n, c) { return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }).format(n); };
+  var brl = function (n) { return 'R$ ' + nf(n, 2); };
+  var r2 = function (n) { return Math.round(n * 100) / 100; };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var data = function (iso) { var p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : ''; };
+  /* aceita 101.668,85 · 101668,85 · 101668.85 · 4.135 */
+  function num(s) {
+    s = String(s == null ? '' : s).replace(/[^\d.,]/g, '');
+    if (!s) return null;
+    if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    var n = Number(s); return isFinite(n) ? n : null;
+  }
+  function ler() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function gravar(id, rec) { var d = ler(); d[id] = rec; try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
+  function lista() { try { return window.parent.RC.fechamento(); } catch (e) { return null; } }
+
+  /* descontos do frigorífico: gado leve (kg × arroba × %) ou outro (valor em R$) */
+  function valorItem(i) {
+    if (i.tipo === 'leve') { var k = num(i.kg), a = num(i.arroba), p = num(i.pct); return k && a && p ? r2(k / 15 * a * p / 100) : 0; }
+    return num(i.valor) || 0;
+  }
+  function nomeItem(i) { return i.tipo === 'leve' ? 'Gado leve' : (String(i.desc || '').trim() || 'Outro desconto'); }
+  function campo(n, k, rot, v, texto) { var id = 'i' + n + k; return '<label for="' + id + '">' + rot + '</label><input id="' + id + '" data-i="' + n + '" data-k="' + k + '"' + (texto ? '' : ' inputmode="decimal"') + ' autocomplete="off" value="' + esc(v) + '">'; }
+  function itensHtml(f) {
+    var h = '<div class="card"><h2>Descontos do frigorífico</h2><p class="small muted">Sem marcar, você assume o desconto. Marque só o que for cobrar do pecuarista.</p>';
+    (f.itens || []).forEach(function (i, n) {
+      h += '<div class="item"><b>' + (i.tipo === 'leve' ? 'Gado leve' : 'Outro desconto') + '</b>' +
+        (i.tipo === 'leve' ? campo(n, 'kg', 'Peso dos leves (kg)', i.kg) + campo(n, 'arroba', 'Arroba cheia (R$)', i.arroba) + campo(n, 'pct', 'Desconto (%)', i.pct) : campo(n, 'desc', 'Qual desconto', i.desc, true) + campo(n, 'valor', 'Valor (R$)', i.valor)) +
+        '<div class="linha"><span>Valor do desconto</span><b id="v' + n + '">' + brl(valorItem(i)) + '</b></div>' +
+        '<label class="marca"><input type="checkbox" data-i="' + n + '" data-k="cobrar"' + (i.cobrar ? ' checked' : '') + '> Cobrar do pecuarista</label>' +
+        '<button type="button" class="voltar" data-tirar="' + n + '">Remover</button></div>';
+    });
+    return h + '<div class="botoes"><button type="button" class="voltar" data-novo="leve">+ Gado leve</button><button type="button" class="voltar" data-novo="outro">+ Outro desconto</button></div></div>';
+  }
+
+  /* Regra Zanchetta, peso vivo na fazenda. A comissão é provisória (a confirmar). */
+  function conta(e, f) {
+    var liq = num(f.liq), kg = num(f.kg), pct = num(f.pct);
+    var com = pct == null ? null : r2(e.linhas.reduce(function (a, x) { return a + x.preco * pct / 100 * x.cab; }, 0));
+    /* desconto cobrado do pecuarista: reduz o que ele tem a receber, já sem o Funrural/Senar */
+    var taxa = e.bruto ? (e.fun + e.sen) / e.bruto : 0;
+    var cobrados = (f.itens || []).filter(function (i) { return i.cobrar && valorItem(i) > 0; }).map(function (i) { return { nome: nomeItem(i), valor: r2(valorItem(i) * (1 - taxa)) }; });
+    var cobrado = r2(cobrados.reduce(function (a, i) { return a + i.valor; }, 0));
+    var dif = liq == null ? null : r2(liq - e.liquido + cobrado);
+    return { liq: liq, kg: kg, pct: pct, com: com, dif: dif, cobrados: cobrados, total: dif != null && dif >= 0 && com != null ? r2(dif + com) : null };
+  }
+
+  function linha(a, b, cls) { return '<div class="linha' + (cls ? ' ' + cls : '') + '"><span>' + a + '</span><b>' + b + '</b></div>'; }
+
+  function resultado(e, f) {
+    var c = conta(e, f);
+    if (c.dif == null) return '<div class="card"><p class="muted" style="margin:0">Digite o total líquido do acerto para ver o resultado.</p></div>';
+    var h = '<div class="card"><h2>Resultado</h2>' +
+      linha('Líquido do acerto', brl(c.liq)) + linha('Líquido combinado na fazenda', '− ' + brl(e.liquido)) +
+      c.cobrados.map(function (i) { return linha('Cobrado: ' + esc(i.nome) + '<br><span class="small muted">sem o Funrural/Senar</span>', '+ ' + brl(i.valor)); }).join('') +
+      (c.dif >= 0 ? linha('Pecuarista devolve', brl(c.dif)) : linha('Acerto abaixo do combinado', '− ' + brl(-c.dif), 'ruim'));
+    if (c.com != null) e.linhas.forEach(function (x) { h += linha('Comissão ' + esc(x.nome) + '<br><span class="small muted">' + x.cab + ' × ' + brl(r2(x.preco * c.pct / 100)) + '</span>', brl(r2(x.preco * c.pct / 100 * x.cab))); });
+    if (c.total != null) h += linha('Total para você', brl(c.total), 'total');
+    else if (c.dif < 0) h += '<p class="aviso" style="margin:10px 0 0">A regra para prejuízo ainda não foi definida, por isso o total não é calculado.</p>';
+    else h += '<p class="aviso" style="margin:10px 0 0">Informe a porcentagem da comissão.</p>';
+    h += '</div>';
+    if (c.kg) {
+      var dkg = c.kg - e.carc;
+      h += '<div class="card"><h2>Peso</h2>' + linha('Rendimento real', nf(c.kg / e.peso * 100, 2) + '%') +
+        linha('Peso morto × carcaça da fazenda', (dkg >= 0 ? '+' : '−') + nf(Math.abs(dkg), 2) + ' kg', dkg < 0 ? 'ruim' : '') +
+        linha('Média por cabeça', nf(c.kg / e.cab, 2) + ' kg') + '</div>';
+    }
+    return h;
+  }
+
+  function telaLista(es) {
+    var d = ler();
+    app.innerHTML = '<h1>Fechamento</h1><p class="muted small">Zanchetta, peso vivo na fazenda. Toque no embarque para lançar o acerto.</p>' +
+      (es.length ? es.map(function (e) {
+        var f = d[e.id], c = f ? conta(e, f) : null;
+        return '<button type="button" class="card" data-id="' + esc(e.id) + '"><b>' + esc(e.pec || 'Sem pecuarista') + '</b><br><span class="small muted">' + data(e.data) + (e.fazs ? ' · ' + esc(e.fazs) : '') + ' · ' + e.cab + ' cab.</span><br><span class="small">' +
+          (e.semRend ? '<span class="aviso">Falta % no embarque</span>' : c && c.total != null ? 'Total para você: <b>' + brl(c.total) + '</b>' : c && c.dif != null && c.dif < 0 ? '<span class="ruim">Acerto abaixo do combinado</span>' : '<span class="muted">Falta o acerto</span>') + '</span></button>';
+      }).join('') : '<div class="card"><p class="muted" style="margin:0">Nenhum embarque com gado pesado ainda.</p></div>');
+  }
+
+  function telaFicha(e) {
+    var f = ler()[e.id] || { frig: 'zanchetta', kg: '', liq: '', pct: '10' };
+    var h = '<button type="button" class="voltar" data-voltar>‹ Embarques</button><h1>' + esc(e.pec || 'Sem pecuarista') + '</h1><p class="muted small">' + data(e.data) + (e.fazs ? ' · ' + esc(e.fazs) : '') + '</p>';
+    h += '<div class="card"><h2>Fazenda (do embarque)</h2>' + linha('Cabeças', e.cab) + linha('Peso vivo', nf(e.peso, 0) + ' kg') + linha('Carcaça combinada', nf(e.carc, 2) + ' kg') + linha('Valor bruto', brl(e.bruto)) +
+      (e.fun ? linha('Funrural', '− ' + brl(e.fun)) : '') + (e.sen ? linha('Senar', '− ' + brl(e.sen)) : '') + (e.ajuste ? linha('Ajuste', '− ' + brl(e.ajuste)) : '') + linha('<b>Líquido combinado</b>', brl(e.liquido)) + '</div>';
+    if (e.semRend) { app.innerHTML = h + '<div class="card"><p class="aviso" style="margin:0">Falta a porcentagem no embarque. Informe lá antes de fechar.</p></div>'; return; }
+    h += '<div class="card"><h2>Acerto do frigorífico</h2><label for="fr">Frigorífico</label><select id="fr"><option value="zanchetta">Zanchetta · peso vivo na fazenda</option></select>' +
+      (e.frig && !/zanch|zanque/i.test(e.frig) ? '<p class="aviso small" style="margin:8px 0 0">No embarque está "' + esc(e.frig) + '". Por enquanto só existe a regra da Zanchetta.</p>' : '') +
+      '<label for="kg">Peso morto total (kg)</label><input id="kg" data-f="kg" inputmode="decimal" autocomplete="off" value="' + esc(f.kg) + '">' +
+      '<label for="liq">Total líquido do acerto (R$)</label><input id="liq" data-f="liq" inputmode="decimal" autocomplete="off" value="' + esc(f.liq) + '">' +
+      '<label for="pct">Comissão: % sobre a arroba, por animal (a confirmar)</label><input id="pct" data-f="pct" inputmode="decimal" autocomplete="off" value="' + esc(f.pct) + '"></div>' + itensHtml(f) + '<div id="res"></div>';
+    app.innerHTML = h;
+    document.getElementById('res').innerHTML = resultado(e, f);
+    var salvar = function () { f.ts = Date.now(); gravar(e.id, f); };
+    app.oninput = function (ev) {
+      var t = ev.target;
+      if (t.dataset.f) f[t.dataset.f] = t.value;
+      else if (t.dataset.k) { var i = f.itens[t.dataset.i]; i[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; document.getElementById('v' + t.dataset.i).textContent = brl(valorItem(i)); }
+      else return;
+      salvar(); document.getElementById('res').innerHTML = resultado(e, f);
+    };
+    app.onclick = function (ev) {
+      var n = ev.target.closest('[data-novo]'), t = ev.target.closest('[data-tirar]');
+      if (!n && !t) return;
+      f.itens = f.itens || [];
+      if (n) f.itens.push(n.dataset.novo === 'leve' ? { tipo: 'leve', kg: '', arroba: e.linhas.length === 1 ? nf(e.linhas[0].preco, 2) : '', pct: '10', cobrar: false } : { tipo: 'outro', desc: '', valor: '', cobrar: false });
+      else if (confirm('Remover este desconto?')) f.itens.splice(+t.dataset.tirar, 1);
+      salvar(); var y = window.scrollY; telaFicha(e); window.scrollTo(0, y);
+    };
+  }
+
+  function desenhar() {
+    var es = lista();
+    if (!es) { app.innerHTML = '<h1>Fechamento</h1><p class="muted">Carregando…</p>'; setTimeout(desenhar, 300); return; }
+    app.oninput = null; app.onclick = null;
+    var e = aberto && es.filter(function (x) { return x.id === aberto; })[0];
+    if (e) telaFicha(e); else { aberto = null; telaLista(es); }
+  }
+  app.addEventListener('click', function (ev) {
+    var c = ev.target.closest('[data-id]');
+    if (c) { aberto = c.dataset.id; desenhar(); window.scrollTo(0, 0); return; }
+    if (ev.target.closest('[data-voltar]')) { aberto = null; desenhar(); }
+  });
+  window.RC_FECH = { atualizar: desenhar };
+  desenhar();
+})();
+</script>
+</body></html>
