@@ -154,3 +154,9 @@ No Abate, **Peso vivo fazenda**, **Peso vivo frigorífico** e **Peso morto** sã
 Precoce e Retirar Brinco são lembretes. Com Precoce marcado, o acerto ganha um campo para o valor que veio somado no total (vai para o pecuarista).
 
 No peso vivo frigorífico (e na simulação), "O que você perde por cabeça" soma o desconto de 1,5% e a comissão que deixa de receber, os dois em quilos (comissão em R$ ÷ arroba × 15) e em R$.
+
+## Acerto por fazenda (v37)
+
+Cada fazenda é lançada como vem no PDF: número do contrato, peso e valor total de cada categoria e um total líquido. A tela mostra Lucro ou Prejuízo da fazenda e a comissão; o resultado soma todas (uma fazenda compensa a outra). Sem preço no embarque, o fechamento não calcula. Comprador e escritório (50/50) aparecem só na aba Financeiro, onde o comprador pode ser informado.
+
+No prejuízo, a comissão abate primeiro; o que sobrar, positivo ou negativo, é dividido 50/50 e entra no Financeiro.

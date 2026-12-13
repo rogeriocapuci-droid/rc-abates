@@ -145,7 +145,17 @@ p { margin: 0 0 10px; line-height: 1.4; }
       var c = calc(l, null);
       var nomes = (l.fazendas || []).map(function (z) { return z.nome; }).filter(Boolean);
       var ab = null; try { ab = abateWin().RC_ABATE.resumo(l.id); } catch (e) {}
-      return { abate: ab, id: l.id, data: l.data, pec: l.pecuarista || '', fazs: nomes.join(', '), comprador: l.comprador || '', frig: l.frigorifico || '', cab: c.cab, peso: c.peso, carc: c.carc, bruto: c.bruto, fun: c.fun, sen: c.sen, ajuste: c.ajuste, liquido: c.liquido, semRend: c.semRend.length > 0,
+      var fazendas = (l.fazendas || []).map(function (z) {
+        var x = calc(l, z.id), cats = {};
+        Object.keys(x.per).forEach(function (k) {
+          var p = x.per[k]; if (!p.cab) return;
+          var cat = MAPA[k], preco = +((l.cats[k] || {}).preco) || 0, o = cats[cat] || (cats[cat] = { cat: cat, cab: 0, peso: 0, carc: 0, bruto: 0, base: 0 });
+          o.cab += p.cab; o.peso += p.peso; o.carc += p.carc; o.bruto += p.carc / 15 * preco; o.base += preco * p.cab;
+        });
+        return { nome: z.nome || 'Sem nome', cab: x.cab, peso: x.peso, carc: x.carc, bruto: x.bruto, liquido: x.liquido, cats: Object.keys(cats).map(function (k) { return cats[k]; }) };
+      }).filter(function (z) { return z.cab > 0; });
+      var semPreco = c.linhas.filter(function (x) { return x.cab && !(x.preco > 0); }).map(function (x) { return NOMES_LINHA[x.key] || x.key; });
+      return { fazendas: fazendas, semPreco: semPreco, abate: ab, id: l.id, data: l.data, pec: l.pecuarista || '', fazs: nomes.join(', '), comprador: l.comprador || '', frig: l.frigorifico || '', cab: c.cab, peso: c.peso, carc: c.carc, bruto: c.bruto, fun: c.fun, sen: c.sen, ajuste: c.ajuste, liquido: c.liquido, semRend: c.semRend.length > 0,
         linhas: c.linhas.map(function (x) { return { nome: NOMES_LINHA[x.key] || x.key, cab: x.cab, preco: x.preco }; }) };
     }).filter(function (r) { return r.cab > 0; }).sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : 0; });
   }

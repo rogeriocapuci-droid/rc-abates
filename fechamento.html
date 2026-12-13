@@ -66,6 +66,7 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
     (f.itens || []).forEach(function (i, n) {
       h += '<div class="item"><b>' + (i.tipo === 'leve' ? 'Gado leve' : 'Outro desconto') + '</b>' +
         (i.tipo === 'leve' ? campo(n, 'kg', 'Peso dos leves (kg)', i.kg) + campo(n, 'arroba', 'Arroba cheia (R$)', i.arroba) + campo(n, 'pct', 'Desconto (%)', i.pct) : campo(n, 'desc', 'Qual desconto', i.desc, true) + campo(n, 'valor', 'Valor (R$)', i.valor)) +
+        fazItem(e, n, i.faz) +
         '<div class="linha"><span>Valor do desconto</span><b id="v' + n + '">' + brl(valorItem(i)) + '</b></div>' +
         '<p class="small muted" id="c' + n + '" style="margin:6px 0 0">' + textoCobrado(e, i) + '</p>' +
         '<label class="marca"><input type="checkbox" data-i="' + n + '" data-k="cobrar"' + (i.cobrar ? ' checked' : '') + '> Cobrar do pecuarista</label>' +
@@ -104,7 +105,7 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
 
   function telaFinanceiro(es) {
     var d = ler(), hoje = new Date(), atual = hoje.getFullYear() + '-' + ('0' + (hoje.getMonth() + 1)).slice(-2);
-    var todos = es.map(function (e) { var f = d[e.id], c = f && (!e.semRend || modoDe(e, f) === 'pm') ? conta(e, f) : null; return { e: e, f: f, nome: compradorDe(e, f), mes: mesDe(e), p: c && c.total != null ? parte(c) : null }; });
+    var todos = es.map(function (e) { var f = d[e.id], c = f && (!e.semRend || modoDe(e, f) === 'pm') && !(e.semPreco || []).length ? conta(e, f) : null; return { e: e, f: f, nome: compradorDe(e, f), mes: mesDe(e), p: c && c.total != null ? parte(c) : null }; });
     var meses = []; todos.forEach(function (x) { if (meses.indexOf(x.mes) < 0) meses.push(x.mes); });
     if (meses.indexOf(atual) < 0) meses.push(atual);
     meses.sort().reverse();
@@ -120,24 +121,31 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
 
     if (!fechados.length) h += '<div class="card"><p class="muted" style="margin:0">Nenhum acerto fechado neste mês.</p></div>';
     else if (quem) {
-      h += '<div class="card"><h2>' + esc(quem) + ' recebe</h2>' + linha('Comissão (50%)', brl(t.com)) + linha('Lucro (50%)', brl(t.lucro)) +
-        linha('Total a receber<br><span class="small muted">' + quantos(fechados.length) + '</span>', brl(t.total), 'total') + '</div>';
+      h += '<div class="card"><h2>' + esc(quem) + ' recebe</h2>' + linha('Comissão (50%)', brl(t.com)) + linha((t.lucro < 0 ? 'Prejuízo' : 'Lucro') + ' (50%)', rs(t.lucro), t.lucro < 0 ? 'ruim' : '') +
+        linha((t.total < 0 ? 'Prejuízo' : 'Total a receber') + '<br><span class="small muted">' + quantos(fechados.length) + '</span>', rs(t.total), 'total' + (t.total < 0 ? ' ruim' : '')) + linha('Escritório (50%)', rs(t.esc), t.esc < 0 ? 'ruim' : '') + '</div>';
     } else {
       var por = {}, ordem = [];
       fechados.forEach(function (x) { var k = chave(x.nome); if (!por[k]) { por[k] = { nome: x.nome || 'Sem comprador', xs: [] }; ordem.push(k); } por[k].xs.push(x); });
-      h += '<div class="card"><h2>A receber por comprador</h2>' + ordem.map(function (k) { var s = soma(por[k].xs); return linha(esc(por[k].nome) + '<br><span class="small muted">' + quantos(por[k].xs.length) + '<br>comissão ' + brl(s.com) + '<br>lucro ' + brl(s.lucro) + '</span>', brl(s.total)); }).join('') +
-        linha('Escritório', brl(t.esc)) + linha('Total que sobrou', brl(r2(t.total + t.esc)), 'total') + '</div>';
+      h += '<div class="card"><h2>' + (ordem.some(function (k) { return soma(por[k].xs).total < 0; }) ? 'Resultado' : 'A receber') + ' por comprador</h2>' + ordem.map(function (k) { var s = soma(por[k].xs); return linha(esc(por[k].nome) + '<br><span class="small muted">' + quantos(por[k].xs.length) + '<br>comissão ' + brl(s.com) + (s.lucro < 0 ? '<br>prejuízo ' + brl(-s.lucro) : '<br>lucro ' + brl(s.lucro)) + '</span>', rs(s.total), s.total < 0 ? 'ruim' : ''); }).join('') +
+        linha('Escritório', rs(t.esc), t.esc < 0 ? 'ruim' : '') + linha(t.total + t.esc < 0 ? 'Prejuízo total' : 'Total que sobrou', rs(r2(t.total + t.esc)), 'total' + (t.total + t.esc < 0 ? ' ruim' : '')) + '</div>';
     }
     if (abertos) h += '<p class="aviso small">' + (abertos === 1 ? '1 embarque deste mês ainda sem resultado' : abertos + ' embarques deste mês ainda sem resultado') + ' (fora da soma).</p>';
     h += fechados.map(function (x) {
-      return '<button type="button" class="card" data-id="' + esc(x.e.id) + '"><b>' + esc(x.e.pec || 'Sem pecuarista') + '</b><br><span class="small muted">' + data((x.e.abate && x.e.abate.data) || x.e.data) + (x.f.contrato ? ' · contrato ' + esc(x.f.contrato) : '') + ' · ' + x.e.cab + ' cab. · ' + MODOS[modoDe(x.e, x.f)] + ' · ' + esc(x.nome || 'Sem comprador') + '</span><br><span class="small">Comprador recebe <b>' + brl(x.p.total) + '</b> <span class="muted">(comissão ' + brl(x.p.com) + ')</span></span></button>';
-    }).join('');
+      return '<div class="card"><b>' + esc(x.e.pec || 'Sem pecuarista') + '</b><br><span class="small muted">' + data((x.e.abate && x.e.abate.data) || x.e.data) + (contratos(x.e, x.f) ? ' · contrato ' + esc(contratos(x.e, x.f)) : '') + ' · ' + x.e.cab + ' cab. · ' + MODOS[modoDe(x.e, x.f)] + '</span>' +
+        linha(esc(x.nome || 'Comprador') + ' (50%)<br><span class="small muted">comissão ' + brl(x.p.com) + '</span>', rs(x.p.total), x.p.total < 0 ? 'ruim' : '') + linha('Escritório (50%)', rs(x.p.esc), x.p.esc < 0 ? 'ruim' : '') +
+        '<label for="c' + esc(x.e.id) + '">Comprador</label><input id="c' + esc(x.e.id) + '" data-comp="' + esc(x.e.id) + '" list="compradores" autocomplete="off" autocapitalize="words" value="' + esc(x.nome) + '">' +
+        '<button type="button" class="voltar" style="margin-top:10px" data-id="' + esc(x.e.id) + '">Ver fechamento</button></div>';
+    }).join('') + '<datalist id="compradores">' + nomes.map(function (n) { return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>';
     app.innerHTML = h;
-    app.onchange = function (ev) { if (ev.target.id === 'mes') { mes = ev.target.value; desenhar(); } };
+    app.onchange = function (ev) {
+      var t = ev.target;
+      if (t.id === 'mes') { mes = t.value; desenhar(); return; }
+      if (t.dataset.comp) { var reg = ler()[t.dataset.comp]; if (!reg) return; reg.comprador = t.value.trim(); reg.ts = Date.now(); gravar(t.dataset.comp, reg); var y = window.scrollY; desenhar(); window.scrollTo(0, y); }
+    };
   }
 
   /* Tipo de venda (Zanchetta): vem do que foi marcado no Abate e pode ser trocado no acerto.
-     pvf: diferença do acerto + comissão · pvg: peso do frigorífico − 1,5% − fazenda, sem comissão · pm: só comissão.
+     pvf: diferença do acerto + comissão (no prejuízo a comissão abate e o resto é dividido meio a meio) · pvg: peso do frigorífico − 1,5% − fazenda, sem comissão · pm: só comissão.
      A comissão é provisória (a confirmar). */
   var MODOS = { pvf: 'Peso vivo fazenda', pvg: 'Peso vivo frigorífico', pm: 'Peso morto' };
   function modoAbate(e) { var m = e.abate && e.abate.modo; return MODOS[m] ? m : ''; }
@@ -146,37 +154,151 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
     var arroba = e.carc ? e.bruto * 15 / e.carc : 0, desc = kg * DESC_FRIG / 100, sobra = kg - desc - e.carc;
     return { arroba: arroba, desc: desc, kg: sobra, valor: r2(sobra / 15 * arroba) };
   }
+  /* o acerto vem separado por fazenda e por categoria: uma linha para cada */
+  var NOME_CAT = { boi: 'Boi', vaca: 'Vaca', novilha: 'Novilha', touro: 'Touro / marruco' };
+  function porFazenda(e) {
+    var lotes = (e.abate && e.abate.lotes) || [], uma = (e.fazendas || []).length === 1;
+    var sobrou = !uma && lotes.some(function (l) { return !(e.fazendas || []).some(function (z) { return chave(z.nome) === chave(l.faz); }); });
+    return (e.fazendas || []).map(function (z) {
+      var doAbate = sobrou ? [] : lotes.filter(function (l) { return uma || chave(l.faz) === chave(z.nome); });
+      var base = doAbate.length ? doAbate : z.cats, vistos = {}, linhas = [];
+      base.forEach(function (l) {
+        var o = vistos[l.cat];
+        if (!o) { o = vistos[l.cat] = { id: chave(z.nome) + '|' + l.cat, cat: l.cat, cab: 0, kg: doAbate.length ? 0 : null }; linhas.push(o); }
+        o.cab += l.cab; if (doAbate.length) o.kg = o.kg == null || l.kg == null ? null : r2(o.kg + l.kg);
+      });
+      return { z: z, linhas: linhas, semPar: sobrou };
+    });
+  }
+  function separado(e) { return porFazenda(e).reduce(function (a, x) { return a + x.linhas.length; }, 0) > 1; }
+  function fk(z) { return chave(z.nome); }
+  /* peso de cada categoria: o digitado; senão o do Abate; acerto antigo de uma linha só guardava o total em f.kg */
+  function kgLinha(e, f, l) { var v = ((f.linhas || {})[l.id] || {}).kg; if (v) return num(v); return f.kg && !separado(e) ? num(f.kg) : l.kg; }
+  function brutoLinha(f, l) { return num(((f.linhas || {})[l.id] || {}).bruto); }
+  function liqTexto(e, f, z) { var v = (f.liqFaz || {})[fk(z)]; return v != null ? v : !variasFaz(e) ? f.liq || '' : ''; }
+  function ctrTexto(e, f, z) { var v = (f.ctr || {})[fk(z)]; return v != null ? v : !variasFaz(e) ? f.contrato || '' : ''; }
+  function contratos(e, f) { var v = (e.fazendas || []).map(function (z) { return String(ctrTexto(e, f, z)).trim(); }).filter(Boolean); return v.length ? v.join(', ') : f.contrato || ''; }
+  function somar(linhas, fn) { var t = 0; for (var i = 0; i < linhas.length; i++) { var v = fn(linhas[i]); if (v == null) return null; t += v; } return linhas.length ? r2(t) : null; }
+  function totais(e, f) {
+    var fz = porFazenda(e);
+    var ls = fz.reduce(function (a, x) { return a.concat(x.linhas); }, []);
+    return { kg: somar(ls, function (l) { return kgLinha(e, f, l); }), liq: somar(fz, function (x) { return num(liqTexto(e, f, x.z)); }) };
+  }
+  function variasFaz(e) { return (e.fazendas || []).length > 1; }
+  function precFaz(f, z) { return num((f.precFaz || {})[chave(z.nome)]); }
+  function cobradoDe(e, i) { var taxa = e.bruto ? (e.fun + e.sen) / e.bruto : 0; return r2(valorItem(i) * (1 - taxa)); }
+  /* com várias fazendas o precoce é lançado em cada uma */
+  function precoceDe(e, f) {
+    if (!variasFaz(e)) return num(f.precoce) || 0;
+    var t = 0, tem = false; (e.fazendas || []).forEach(function (z) { var v = precFaz(f, z); if (v != null) { t += v; tem = true; } });
+    return tem ? r2(t) : num(f.precoce) || 0;
+  }
+  function itensSemFazenda(e, f) { return variasFaz(e) ? (f.itens || []).filter(function (i) { return i.cobrar && valorItem(i) > 0 && !(e.fazendas || []).some(function (z) { return chave(z.nome) === i.faz; }); }) : []; }
+  function fazItem(e, n, v) {
+    if (!variasFaz(e)) return '';
+    return '<label for="i' + n + 'faz">De qual fazenda</label><select id="i' + n + 'faz" data-i="' + n + '" data-k="faz"><option value="">Escolha a fazenda</option>' + e.fazendas.map(function (z) { var k = chave(z.nome); return '<option value="' + esc(k) + '"' + (v === k ? ' selected' : '') + '>' + esc(z.nome) + '</option>'; }).join('') + '</select>';
+  }
+  function arrobaDe(z) { return z.carc ? z.bruto * 15 / z.carc : 0; }
+  function comDe(z, pct) { return r2(z.cats.reduce(function (a, c) { return a + c.base * pct / 100; }, 0)); }
+  /* no peso vivo frigorífico cada fazenda usa a própria arroba média */
+  function sobraTotal(e, f, kg) {
+    var s = sobraFrig(e, kg);
+    if (separado(e)) s.valor = r2(porFazenda(e).reduce(function (a, x) { var k = somar(x.linhas, function (l) { return kgLinha(e, f, l); }); return a + (k - k * DESC_FRIG / 100 - x.z.carc) / 15 * arrobaDe(x.z); }, 0));
+    return s;
+  }
+  function campoTxt(id, rot, attr, v, num_) { return '<label for="' + id + '">' + rot + '</label><input id="' + id + '" ' + attr + (num_ ? ' inputmode="decimal"' : '') + ' autocomplete="off" value="' + esc(v) + '">'; }
+  function cardsFazenda(e, f, modo) {
+    var temPrec = (e.abate && e.abate.precoce) || f.precoce || f.precFaz;
+    return porFazenda(e).map(function (x, i) {
+      var z = x.z, k = esc(fk(z));
+      var h = '<div class="card"><h2>' + (/^(fazenda|faz\.|s[ií]tio|est[âa]ncia)/i.test(z.nome) ? '' : 'Fazenda ') + esc(z.nome) + '</h2><p class="small muted">Na fazenda: ' + z.cab + ' cab. · ' + nf(z.peso, 0) + ' kg vivos · carcaça ' + nf(z.carc, 2) + ' kg · líquido ' + brl(z.liquido) + '</p>' +
+        campoTxt('ct' + i, 'Número do contrato', 'data-c="' + k + '"', ctrTexto(e, f, z));
+      x.linhas.forEach(function (l, j) {
+        var s = (f.linhas || {})[l.id] || {}, a = 'l' + i + '_' + j, kg = s.kg || (kgLinha(e, f, l) != null ? nf(kgLinha(e, f, l), 2) : '');
+        h += '<div class="item"><b>' + (NOME_CAT[l.cat] || l.cat) + ' · ' + l.cab + ' cab.</b>' +
+          campoTxt(a + 'k', 'Peso no frigorífico (kg)', 'data-l="' + esc(l.id) + '" data-k="kg"', kg, true) +
+          (modo === 'pvf' ? campoTxt(a + 'v', 'Valor total no acerto, antes do imposto (R$)', 'data-l="' + esc(l.id) + '" data-k="valor"', s.bruto || '', true) + '<p class="small muted" id="ar' + i + '_' + j + '" style="margin:4px 0 0"></p>' : '') + '</div>';
+      });
+      if (modo === 'pvf') {
+        h += '<div class="item">' + campoTxt('n' + i, '<b>Total líquido do acerto (R$)</b>', 'data-n="' + k + '"', liqTexto(e, f, z), true);
+        if (temPrec) h += variasFaz(e) ? campoTxt('p' + i, 'Precoce desta fazenda, somado no acerto (R$)', 'data-p="' + k + '"', (f.precFaz || {})[fk(z)] || '', true)
+          : campoTxt('prc', 'Precoce somado no total do acerto (R$)', 'data-f="precoce"', f.precoce || '', true) + '<p class="small muted" style="margin:4px 0 0">Vai inteiro para o pecuarista. Deixe vazio se veio separado.</p>';
+        h += '</div>';
+      }
+      return h + '<div id="fz' + i + '"></div></div>';
+    }).join('');
+  }
+  function resumoFazendas(e, f) {
+    var modo = modoDe(e, f), pct = num(f.pct), p = pct == null ? 10 : pct;
+    porFazenda(e).forEach(function (x, i) {
+      var el = document.getElementById('fz' + i); if (!el) return;
+      var z = x.z, kg = somar(x.linhas, function (l) { return kgLinha(e, f, l); }), liq = num(liqTexto(e, f, z)), h = '';
+      x.linhas.forEach(function (l, j) {
+        var ar = document.getElementById('ar' + i + '_' + j), v = brutoLinha(f, l), q = kgLinha(e, f, l);
+        if (ar) ar.textContent = v && q ? 'Arroba média: ' + brl(r2(v / q * 15)) : '';
+      });
+      if (kg != null) h += linha('Peso no frigorífico', nf(kg, 2) + ' kg');
+      var res = null, dFaz = 0, comF = pct == null ? null : comDe(z, pct);
+      if (modo === 'pvg') {
+        if (kg != null) { var sk = kg - kg * DESC_FRIG / 100 - z.carc; res = r2(sk / 15 * arrobaDe(z)); h += linha('Sobra em quilos (menos 1,5%)', kgs(sk), sk < 0 ? 'ruim' : '') + linha('Comissão que não recebe', brl(comDe(z, p))); }
+      } else {
+        if (kg != null) h += linha('Peso morto × carcaça da fazenda', (kg >= z.carc ? '+' : '−') + nf(Math.abs(kg - z.carc), 2) + ' kg', kg < z.carc ? 'ruim' : '');
+        if (modo === 'pm') { if (kg != null) res = comF; }
+        else {
+          var bruto = somar(x.linhas, function (l) { return brutoLinha(f, l); });
+          if (bruto != null) h += linha('Total das categorias', brl(bruto));
+          if (bruto != null && liq != null) h += linha('Retido pelo frigorífico<br><span class="small muted">imposto e descontos</span>', rs(r2(bruto - liq)));
+          if (liq != null && comF != null) {
+            var meus = (f.itens || []).filter(function (i) { return i.cobrar && valorItem(i) > 0 && (!variasFaz(e) || i.faz === fk(z)); });
+            var cob = r2(meus.reduce(function (a, i) { return a + cobradoDe(e, i); }, 0)), prc = variasFaz(e) ? precFaz(f, z) || 0 : num(f.precoce) || 0;
+            var d = r2(liq - z.liquido + cob - prc);
+            h += linha('Acerto da fazenda', brl(liq)) + linha('Combinado na fazenda', '− ' + brl(z.liquido)) + (prc ? linha('Precoce', '− ' + brl(prc)) : '') + (cob ? linha('Descontos cobrados', '+ ' + brl(cob)) : '') +
+              linha(d >= 0 ? 'Lucro' : 'Prejuízo', brl(Math.abs(d)), d < 0 ? 'ruim' : '') + linha('Comissão', brl(comF));
+            res = r2(d + comF); dFaz = d;
+          }
+        }
+      }
+      if (res != null) h += linha(nomeTotal(modo, res, dFaz) + ' desta fazenda', brl(Math.abs(res)), 'total' + (res < 0 ? ' ruim' : ''));
+      el.innerHTML = h;
+    });
+  }
+
   function conta(e, f) {
     var modo = modoDe(e, f);
-    var liq = num(f.liq), kg = num(f.kg) || (e.abate && e.abate.kg) || null, pct = num(f.pct);
+    var tot = totais(e, f), pct = num(f.pct), liq = tot.liq, kg = tot.kg;
     var com = pct == null ? null : r2(e.linhas.reduce(function (a, x) { return a + x.preco * pct / 100 * x.cab; }, 0));
     /* desconto cobrado do pecuarista: reduz o que ele tem a receber, já sem o Funrural/Senar */
     var taxa = e.bruto ? (e.fun + e.sen) / e.bruto : 0;
     var cobrados = (f.itens || []).filter(function (i) { return i.cobrar && valorItem(i) > 0; }).map(function (i) { return { nome: nomeItem(i), valor: r2(valorItem(i) * (1 - taxa)) }; });
     var cobrado = r2(cobrados.reduce(function (a, i) { return a + i.valor; }, 0));
-    var precoce = num(f.precoce) || 0, dif = liq == null ? null : r2(liq - e.liquido + cobrado - precoce);
-    var base = { modo: modo, liq: liq, kg: kg, pct: pct, com: com, dif: dif, cobrados: cobrados, precoce: precoce, total: dif != null && dif >= 0 && com != null ? r2(dif + com) : null };
-    if (modo === 'pvg') { var s = kg && e.carc ? sobraFrig(e, kg) : null; base.com = 0; base.cobrados = []; base.precoce = 0; base.frig = s; base.dif = s ? s.valor : null; base.total = s && s.valor >= 0 ? s.valor : null; }
+    var precoce = precoceDe(e, f), dif = liq == null ? null : r2(liq - e.liquido + cobrado - precoce);
+    var base = { modo: modo, liq: liq, kg: kg, pct: pct, com: com, dif: dif, cobrados: cobrados, precoce: precoce, total: dif != null && com != null ? r2(dif + com) : null };
+    if (modo === 'pvg') { var s = kg && e.carc ? sobraTotal(e, f, kg) : null; base.com = 0; base.cobrados = []; base.precoce = 0; base.frig = s; base.dif = s ? s.valor : null; base.total = s ? s.valor : null; }
     /* no peso morto só a comissão; o peso do frigorífico confirma que o gado já foi abatido */
     if (modo === 'pm') { base.cobrados = []; base.precoce = 0; base.dif = kg ? 0 : null; base.total = kg ? com : null; }
     return base;
   }
 
+  function nomeTotal(modo, total, dif) {
+    if (total < 0) return 'Prejuízo';
+    if (modo === 'pvg') return 'Lucro';
+    if (modo === 'pm') return 'Comissão';
+    return dif < 0 ? 'Sobra depois da comissão' : 'Lucro + comissão';
+  }
   function linha(a, b, cls) { return '<div class="linha' + (cls ? ' ' + cls : '') + '"><span>' + a + '</span><b>' + b + '</b></div>'; }
 
   function resultado(e, f) {
     var c = conta(e, f);
-    if (c.dif == null) return '<div class="card"><p class="muted" style="margin:0">' + (c.modo === 'pvf' ? 'Digite o total líquido do acerto para ver o resultado.' : 'Informe o peso do frigorífico para ver o resultado.') + '</p></div>';
+    if (c.dif == null) return '<div class="card"><p class="muted" style="margin:0">' + (c.modo === 'pvf' ? (separado(e) ? 'Preencha o peso de cada categoria e o total líquido do acerto de cada fazenda para ver o resultado.' : 'Preencha o peso e o total líquido do acerto para ver o resultado.') : 'Informe o peso do frigorífico para ver o resultado.') + '</p></div>';
     var h = '<div class="card"><h2>Resultado · ' + MODOS[c.modo] + '</h2>';
     if (c.modo === 'pvf') h += linha('Líquido do acerto', brl(c.liq)) + linha('Líquido combinado na fazenda', '− ' + brl(e.liquido)) +
       (c.precoce ? linha('Precoce (vai para o pecuarista)', '− ' + brl(c.precoce)) : '') +
       c.cobrados.map(function (i) { return linha('Cobrado: ' + esc(i.nome) + (imposto(e) ? '<br><span class="small muted">' + imposto(e) + ' já descontado</span>' : ''), '+ ' + brl(i.valor)); }).join('') +
-      (c.dif >= 0 ? linha('Pecuarista devolve', brl(c.dif)) : linha('Acerto abaixo do combinado', '− ' + brl(-c.dif), 'ruim'));
+      linha(c.dif >= 0 ? 'Lucro' : 'Prejuízo', brl(Math.abs(c.dif)), c.dif < 0 ? 'ruim' : '');
     else if (c.modo === 'pvg') h += linhasFrig(e, c.kg, c.frig, c.pct);
     else h += '<p class="small muted">No peso morto só entra a comissão.</p>';
     if (c.com != null && c.modo !== 'pvg') e.linhas.forEach(function (x) { h += linha('Comissão ' + esc(x.nome) + '<br><span class="small muted">' + x.cab + ' × ' + brl(r2(x.preco * c.pct / 100)) + '</span>', brl(r2(x.preco * c.pct / 100 * x.cab))); });
-    if (c.total != null) h += linha(c.modo === 'pvg' ? 'Lucro' : c.modo === 'pm' ? 'Comissão total' : 'Lucro + comissão', brl(c.total), 'total');
-    else if (c.dif < 0) h += '<p class="aviso" style="margin:10px 0 0">A regra para prejuízo ainda não foi definida, por isso o total não é calculado.</p>';
+    if (c.total != null) h += linha(nomeTotal(c.modo, c.total, c.dif), brl(Math.abs(c.total)), 'total' + (c.total < 0 ? ' ruim' : ''));
     else h += '<p class="aviso" style="margin:10px 0 0">Informe a porcentagem da comissão.</p>';
     h += '</div>';
     if (c.modo === 'pvf') h += conferencia(e, f, c);
@@ -186,13 +308,7 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
         linha('Peso morto × carcaça da fazenda', (dkg >= 0 ? '+' : '−') + nf(Math.abs(dkg), 2) + ' kg', dkg < 0 ? 'ruim' : '') +
         linha('Média por cabeça', nf(c.kg / e.cab, 2) + ' kg') + '</div>';
     }
-    if (c.total != null) {
-      var v = dividir(c.total), nome = compradorDe(e, f);
-      h += '<div class="card"><h2>Divisão</h2>' + linha('Valor que sobrou', brl(c.total), 'total') +
-        linha(esc(nome || 'Comprador') + ' (50%)', brl(v.comprador)) + linha('Escritório (50%)', brl(v.escritorio)) +
-        (nome ? '' : '<p class="aviso small" style="margin:8px 0 0">Informe o comprador para aparecer no nome dele no Financeiro.</p>') + '</div>';
-    }
-    if (c.modo === 'pvf') h += simulacao(e, c);
+    if (c.modo === 'pvf') h += simulacao(e, f, c);
     return h;
   }
 
@@ -217,15 +333,14 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
       item('Desconto de 1,5%', s.desc, p.desc) + item('Comissão que não recebe', p.comKg, p.com) + item('<b>Total perdido</b>', p.kg, p.valor, 'total ruim') +
       linha('No lote (' + e.cab + ' cab.)<br><span class="small muted">' + brl(p.valor) + '</span>', kgs(p.kg), 'ruim');
   }
-  function simulacao(e, c) {
+  function simulacao(e, f, c) {
     if (!c.kg || !e.carc) return '';
-    var s = sobraFrig(e, c.kg);
+    var s = sobraTotal(e, f, c.kg);
     var h = '<div class="card"><h2>E se fosse peso vivo no frigorífico?</h2><p class="small muted">Só simulação: não entra no resultado nem no Financeiro.</p>' + linhasFrig(e, c.kg, s, c.pct);
     if (c.total != null) {
-      var d = r2(c.total - s.valor), meu = r2(dividir(c.total).comprador - dividir(s.valor).comprador);
-      h += linha('Como foi (peso vivo na fazenda)', brl(c.total)) +
-        linha(d >= 0 ? 'Você deixaria de ganhar' : 'Você ganharia a mais', brl(Math.abs(d)), 'total' + (d >= 0 ? ' ruim' : '')) +
-        linha('Parte do comprador nessa diferença', brl(Math.abs(meu)));
+      var d = r2(c.total - s.valor);
+      h += linha('Como foi (peso vivo na fazenda)', rs(c.total)) +
+        linha(d >= 0 ? 'Você deixaria de ganhar' : 'Você ganharia a mais', brl(Math.abs(d)), 'total' + (d >= 0 ? ' ruim' : ''));
     }
     return h + '</div>';
   }
@@ -265,8 +380,8 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
     app.innerHTML = '<h1>Fechamento</h1>' + seletor() + '<p class="muted small">Zanchetta. Toque no embarque para lançar o acerto.</p>' +
       (es.length ? es.map(function (e) {
         var f = d[e.id], c = f ? conta(e, f) : null;
-        return '<button type="button" class="card" data-id="' + esc(e.id) + '"><b>' + esc(e.pec || 'Sem pecuarista') + '</b><br><span class="small muted">' + data(e.data) + (e.fazs ? ' · ' + esc(e.fazs) : '') + ' · ' + e.cab + ' cab.' + (f && f.contrato ? ' · contrato ' + esc(f.contrato) : '') + '</span><br><span class="small">' +
-          (e.semRend && modoDe(e, f) !== 'pm' ? '<span class="aviso">Falta % no embarque</span>' : c && c.total != null ? 'Sobrou: <b>' + brl(c.total) + '</b>' + (compradorDe(e, f) ? ' · ' + esc(compradorDe(e, f)) : '') : c && c.dif != null && c.dif < 0 ? '<span class="ruim">Acerto abaixo do combinado</span>' : '<span class="muted">Falta o acerto</span>') + '</span></button>';
+        return '<button type="button" class="card" data-id="' + esc(e.id) + '"><b>' + esc(e.pec || 'Sem pecuarista') + '</b><br><span class="small muted">' + data(e.data) + (e.fazs ? ' · ' + esc(e.fazs) : '') + ' · ' + e.cab + ' cab.' + (f && contratos(e, f) ? ' · contrato ' + esc(contratos(e, f)) : '') + '</span><br><span class="small">' +
+          (e.semPreco && e.semPreco.length ? '<span class="aviso">Falta preço no embarque</span>' : e.semRend && modoDe(e, f) !== 'pm' ? '<span class="aviso">Falta % no embarque</span>' : c && c.total != null ? '<span' + (c.total < 0 ? ' class="ruim"' : '') + '>' + nomeTotal(c.modo, c.total, c.dif) + ': <b>' + brl(Math.abs(c.total)) + '</b></span>' : '<span class="muted">Falta o acerto</span>') + '</span></button>';
       }).join('') : '<div class="card"><p class="muted" style="margin:0">Nenhum embarque com gado pesado ainda.</p></div>');
   }
 
@@ -276,34 +391,36 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
     h += '<div class="card"><h2>Fazenda (do embarque)</h2>' + linha('Cabeças', e.cab) + linha('Peso vivo', nf(e.peso, 0) + ' kg') + linha('Carcaça combinada', nf(e.carc, 2) + ' kg') + linha('Valor bruto', brl(e.bruto)) +
       (e.fun ? linha('Funrural', '− ' + brl(e.fun)) : '') + (e.sen ? linha('Senar', '− ' + brl(e.sen)) : '') + (e.ajuste ? linha('Ajuste', '− ' + brl(e.ajuste)) : '') + linha('<b>Líquido combinado</b>', brl(e.liquido)) + '</div>';
     var modo = modoDe(e, f), marcado = modoAbate(e);
+    if (e.semPreco && e.semPreco.length) { app.innerHTML = h + '<div class="card"><p class="aviso" style="margin:0">Falta o preço (R$/@) no embarque: ' + esc(e.semPreco.join(', ')) + '. Informe em Embarque &gt; Dados antes de fechar.</p></div>'; return; }
     if (e.semRend && modo !== 'pm') { app.innerHTML = h + '<div class="card"><p class="aviso" style="margin:0">Falta a porcentagem no embarque. Informe lá antes de fechar.</p></div>' + seletorModo(e, modo, marcado); app.onchange = function (ev) { if (ev.target.id === 'modo') { f.modo = ev.target.value; f.ts = Date.now(); gravar(e.id, f); telaFicha(e); } }; return; }
-    h += '<div class="card"><h2>Acerto do frigorífico</h2><label for="ctr">Número do contrato</label><input id="ctr" data-f="contrato" autocomplete="off" value="' + esc(f.contrato || '') + '">' +
-      '<label for="cmp">Comprador</label><input id="cmp" data-f="comprador" autocomplete="off" autocapitalize="words" value="' + esc(compradorDe(e, f)) + '">' +
-      '<div class="botoes">' + compradores(lista() || []).map(function (n) { return '<button type="button" class="voltar" data-nome="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') + '</div>' +
+    h += '<div class="card"><h2>Acerto do frigorífico</h2>' +
       '<label for="fr">Frigorífico</label><select id="fr"><option value="zanchetta">Zanchetta</option></select>' +
       (e.frig && !/zanch|zanque/i.test(e.frig) ? '<p class="aviso small" style="margin:8px 0 0">No embarque está "' + esc(e.frig) + '". Por enquanto só existe a regra da Zanchetta.</p>' : '') +
       campoModo(e, modo, marcado) +
-      '<label for="kg">' + (modo === 'pvg' ? 'Peso no frigorífico, depois do abate (kg)' : 'Peso morto total (kg)') + '</label><input id="kg" data-f="kg" inputmode="decimal" autocomplete="off" value="' + esc(f.kg || (e.abate && e.abate.kg ? nf(e.abate.kg, 2) : '')) + '">' +
-      (!f.kg && e.abate && e.abate.kg ? '<p class="small muted" style="margin:4px 0 0">Puxado do Abate. Pode corrigir.</p>' : '') +
-      (modo === 'pvf' ? '<label for="liq">Total líquido do acerto (R$)</label><input id="liq" data-f="liq" inputmode="decimal" autocomplete="off" value="' + esc(f.liq) + '">' : '') +
-      (modo === 'pvf' && ((e.abate && e.abate.precoce) || f.precoce) ? '<label for="prc">Precoce somado no total do acerto (R$)</label><input id="prc" data-f="precoce" inputmode="decimal" autocomplete="off" value="' + esc(f.precoce || '') + '"><p class="small muted" style="margin:4px 0 0">Vai inteiro para o pecuarista. Deixe vazio se veio separado.</p>' : '') +
       (modo !== 'pvg' ? '<label for="pct">Comissão: % sobre a arroba, por animal (a confirmar)</label><input id="pct" data-f="pct" inputmode="decimal" autocomplete="off" value="' + esc(f.pct) + '">' : '') +
-      '</div>' + (modo === 'pvf' ? itensHtml(e, f) : '') + '<div id="res"></div>';
+      '</div>' + (porFazenda(e)[0] && porFazenda(e)[0].semPar ? '<div class="card"><p class="aviso small" style="margin:0">Os lotes do Abate não estão identificados por fazenda. Preencha os pesos aqui.</p></div>' : '') +
+      (modo === 'pvf' && variasFaz(e) && num(f.liq) && totais(e, f).liq == null ? '<div class="card"><p class="aviso small" style="margin:0">Havia um total de ' + brl(num(f.liq)) + ' lançado. Separe por fazenda.</p></div>' : '') +
+      cardsFazenda(e, f, modo) + (modo === 'pvf' ? itensHtml(e, f) : '') + '<div id="res"></div>';
     app.innerHTML = h;
     document.getElementById('res').innerHTML = resultado(e, f);
+    function avisoItens() { if (itensSemFazenda(e, f).length && modoDe(e, f) === 'pvf') document.getElementById('res').insertAdjacentHTML('afterbegin', '<div class="card"><p class="aviso small" style="margin:0">Há desconto cobrado sem fazenda escolhida: ele entra no total, mas em nenhuma fazenda.</p></div>'); }
+    resumoFazendas(e, f); avisoItens();
     var salvar = function () { f.ts = Date.now(); gravar(e.id, f); };
     app.onchange = function (ev) { if (ev.target.id === 'modo') { f.modo = ev.target.value; salvar(); var y = window.scrollY; telaFicha(e); window.scrollTo(0, y); } };
     app.oninput = function (ev) {
       var t = ev.target;
       if (t.id === 'modo') return;
-      if (t.dataset.f) f[t.dataset.f] = t.value;
+      if (t.dataset.p) { f.precFaz = f.precFaz || {}; f.precFaz[t.dataset.p] = t.value; }
+      else if (t.dataset.l) { f.linhas = f.linhas || {}; var o = f.linhas[t.dataset.l] || (f.linhas[t.dataset.l] = {}); o[t.dataset.k === 'valor' ? 'bruto' : 'kg'] = t.value; }
+      else if (t.dataset.n) { f.liqFaz = f.liqFaz || {}; f.liqFaz[t.dataset.n] = t.value; }
+      else if (t.dataset.c) { f.ctr = f.ctr || {}; f.ctr[t.dataset.c] = t.value; }
+      else if (t.dataset.f) f[t.dataset.f] = t.value;
       else if (t.dataset.k) { var i = f.itens[t.dataset.i]; i[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.value; document.getElementById('v' + t.dataset.i).textContent = brl(valorItem(i)); document.getElementById('c' + t.dataset.i).textContent = textoCobrado(e, i); }
       else return;
       salvar(); document.getElementById('res').innerHTML = resultado(e, f);
+      resumoFazendas(e, f); avisoItens();
     };
     app.onclick = function (ev) {
-      var q = ev.target.closest('[data-nome]');
-      if (q) { f.comprador = q.dataset.nome; document.getElementById('cmp').value = f.comprador; salvar(); document.getElementById('res').innerHTML = resultado(e, f); return; }
       var n = ev.target.closest('[data-novo]'), t = ev.target.closest('[data-tirar]');
       if (!n && !t) return;
       f.itens = f.itens || [];

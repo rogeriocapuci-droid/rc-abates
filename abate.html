@@ -1444,7 +1444,13 @@ input[type="date"] { flex: 1 1 0; }
       var ok = ls.length && !semPeso;
       var tipos = ['pvf', 'pvg', 'pm'].filter(function (t) { return ls.some(function (l) { return l.lem && l.lem[t]; }); });
       var precoce = ls.some(function (l) { return l.lem && l.lem.prec; });
-      return { modo: tipos.length > 1 ? 'misto' : tipos[0] || null, precoce: precoce, data: r.data, frig: r.frigorifico || '', cab: cab, kg: ok ? Math.round(kg * 100) / 100 : null, venda: ok && !semPreco ? venda : null, preco: precos.length === 1 ? precos[0] : null, currais: currais.join(', '), seqs: seqs.join(', ') };
+      var porLote = {};
+      ls.forEach(function (l) {
+        var k = calc(l), faz = l.faz || (l.src && l.src.faz) || '', id = faz + '|' + l.cat, o = porLote[id] || (porLote[id] = { faz: faz, cat: l.cat, cab: 0, kg: 0, falta: false });
+        o.cab += k.q; if (!k.pc) o.falta = true; else o.kg += k.pc;
+      });
+      var lotes = Object.keys(porLote).map(function (id) { var o = porLote[id]; return { faz: o.faz, cat: o.cat, cab: o.cab, kg: o.falta ? null : Math.round(o.kg * 100) / 100 }; });
+      return { lotes: lotes, modo: tipos.length > 1 ? 'misto' : tipos[0] || null, precoce: precoce, data: r.data, frig: r.frigorifico || '', cab: cab, kg: ok ? Math.round(kg * 100) / 100 : null, venda: ok && !semPreco ? venda : null, preco: precos.length === 1 ? precos[0] : null, currais: currais.join(', '), seqs: seqs.join(', ') };
     },
     ligados: function (rid) { return S.all.filter(function (r) { return (r.roms || []).some(function (x) { return x.id === rid; }); }).map(function (r) { return { id: r.id, data: r.data, frigorifico: r.frigorifico }; }); },
     abrir: async function (id) { var r = S.all.find(function (x) { return x.id === id; }); if (!r) return false; await closeEditor(); setTab('dia'); if (S.date !== r.data) await changeDate(r.data); await openRec(id); return true; },
