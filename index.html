@@ -48,9 +48,18 @@ p { margin: 0 0 10px; line-height: 1.4; }
 .campo { display: block; width: 100%; min-height: 46px; margin: 0 0 8px; padding: 0 12px; font-size: 16px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); }
 .nov { flex: none; border: 0; min-height: 46px; background: var(--warn); color: #fff; font-weight: 700; font-size: 15px; padding: 8px 14px; }
 .nov[hidden] { display: none; }
+.conf { flex: none; border: 0; min-height: 40px; background: var(--danger); color: #fff; font-weight: 700; font-size: 14px; padding: 8px 14px; text-align: left; }
+.conf[hidden] { display: none; }
+.sheet { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; }
+.sheet[hidden] { display: none; }
+.sheet .in { background: var(--bg); width: 100%; max-height: 86dvh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 14px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
+.sheet .it { border-top: 1px solid var(--line); padding: 10px 0; }
+.sheet .tg { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--warn); }
 </style></head>
 <body>
 <button class="nov" id="sy-nov" hidden>Há dados novos do outro aparelho. Toque para atualizar.</button>
+<button class="conf" id="conf" hidden></button>
+<div class="sheet" id="confSheet" hidden><div class="in" id="confIn"></div></div>
 <div class="frames">
   <iframe id="f-emb" src="embarques.html" title="Embarque" hidden></iframe>
   <iframe id="f-aba" src="abate.html" title="Abate" hidden></iframe>
@@ -172,6 +181,97 @@ p { margin: 0 0 10px; line-height: 1.4; }
     enviar: async function (id, data, frig) { go('aba'); try { return await abateWin().RC_ABATE.novoDoRomaneio({ id: id, data: data, frigorifico: frig }); } catch (e) { return false; } },
     abrirAbate: async function (id) { go('aba'); try { return await abateWin().RC_ABATE.abrir(id); } catch (e) { return false; } }
   };
+
+
+  /* ---------- conferência entre as abas ---------- */
+  function diaMais(d) { var p = String(d).split('-').map(Number); var t = new Date(p[0], p[1] - 1, p[2] + 1); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }
+  function diasEntre(a, b) { var f = function (d) { var p = String(d).split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]) / 864e5; }; return f(b) - f(a); }
+  function fmt(n, c) { return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }).format(n); }
+  function conferir() {
+    var out = [], E = readE(), lotes = realE(E), hojeS = hoje();
+    var add = function (onde, id, quem, txt) { out.push({ onde: onde, id: id, quem: quem, txt: txt }); };
+    lotes.forEach(function (l) {
+      var nomesF = (l.fazendas || []).map(function (z) { return z.nome; }).filter(Boolean).join(', ');
+      var quem = (l.pecuarista || 'Sem pecuarista') + (nomesF ? ' · ' + nomesF : '');
+      var usado = {}, estranho = null, nEst = 0;
+      (l.folhas || []).forEach(function (f) { (f.cells || []).forEach(function (c) {
+        if (c.skip || !(+c.n > 0) || !(+c.w > 0)) return;
+        usado[c.cat] = 1; var m = c.w / c.n;
+        if (m < 150 || m > 900) { nEst++; if (!estranho) estranho = c; }
+      }); });
+      if (nEst) add('emb', 'peso|' + l.id + '|' + nEst + '|' + estranho.w, quem, nEst + (nEst === 1 ? ' lançamento tem' : ' lançamentos têm') + ' peso por cabeça fora do normal (ex.: ' + estranho.n + (estranho.n === 1 ? ' cabeça' : ' cabeças') + ' com ' + fmt(estranho.w, 0) + ' kg). Confira se não faltou ou sobrou um zero.');
+      Object.keys(l.cats || {}).forEach(function (k) {
+        var ct = l.cats[k] || {}, nome = NOMES_LINHA[k] || k, p = +ct.preco || 0, r = +ct.rend || 0;
+        if (!usado[k]) return;
+        if (r > 0 && (r < 40 || r > 62)) add('emb', 'rend|' + l.id + '|' + k + '|' + r, quem, 'Rendimento de ' + nome + ' em ' + fmt(r, 2) + '% está fora do normal.');
+        if (p > 0) {
+          var outros = lotes.filter(function (o) { return o.id !== l.id && +((o.cats && o.cats[k] || {}).preco) > 0 && Math.abs(diasEntre(o.data, l.data)) <= 60; }).map(function (o) { return +o.cats[k].preco; }).sort(function (a, b) { return a - b; });
+          if (outros.length >= 2) { var med = outros[Math.floor(outros.length / 2)]; if (Math.abs(p - med) / med > 0.12) add('emb', 'preco|' + l.id + '|' + k + '|' + p, quem, 'Preço de ' + nome + ' R$ ' + fmt(p, 2) + ' está longe do que vem sendo pago (cerca de R$ ' + fmt(med, 2) + ').'); }
+        }
+      });
+      /* Embarque x Abate */
+      var det = null; try { det = abateWin().RC_ABATE.detalhe(l.id); } catch (e) {}
+      var g = det && det.length ? grupos(l.id) : null; if (!g) return;
+      var cabE = 0, pfE = 0, espE = 0, espOk = true;
+      Object.keys(g.cats).forEach(function (k) { var x = g.cats[k]; cabE += x.q; pfE += x.pf; x.grupos.forEach(function (y) { if (y.rend > 0) espE += y.pf * y.rend / 100; else espOk = false; }); });
+      var cabA = 0, pfA = 0, espA = 0, espAok = true, ultimo = '';
+      det.forEach(function (a) {
+        a.lotes.forEach(function (x) { cabA += x.q; pfA += x.pf; if (x.esp == null) espAok = false; else espA += x.esp; });
+        if (a.data > ultimo) ultimo = a.data;
+        if (l.data && a.data !== diaMais(l.data)) add('aba', 'dt|' + l.id + '|' + a.id + '|' + a.data, quem, 'O embarque foi em ' + l.data.split('-').reverse().join('/') + ' e o abate está em ' + a.data.split('-').reverse().join('/') + '. O abate é sempre no dia seguinte.');
+        if (g.frig && a.frig && nrm(g.frig) !== nrm(a.frig)) add('aba', 'fr|' + l.id + '|' + a.id + '|' + nrm(a.frig), quem, 'No embarque o frigorífico é ' + g.frig + ' e no abate está ' + a.frig + '.');
+      });
+      if (cabA > cabE) add('aba', 'cab+|' + l.id + '|' + cabA + '|' + cabE, quem, 'O abate tem ' + cabA + ' cabeças e o embarque só ' + cabE + '.');
+      else if (cabA < cabE && ultimo && ultimo < hojeS) add('aba', 'cab-|' + l.id + '|' + cabA + '|' + cabE, quem, 'Embarcaram ' + cabE + ' cabeças e o abate tem ' + cabA + '. Faltam ' + (cabE - cabA) + ' no abate.');
+      if (cabA === cabE && cabE > 0) {
+        if (pfE > 0 && Math.abs(pfA - pfE) / pfE > 0.003) add('aba', 'pf|' + l.id + '|' + Math.round(pfA) + '|' + Math.round(pfE), quem, 'Peso da fazenda no abate (' + fmt(pfA, 0) + ' kg) é diferente do romaneio do embarque (' + fmt(pfE, 0) + ' kg).');
+        else if (espOk && espAok && espE > 0 && Math.abs(espA - espE) / espE > 0.005) add('aba', 'esp|' + l.id + '|' + Math.round(espA) + '|' + Math.round(espE), quem, 'O rendimento esperado do abate dá ' + fmt(espA, 0) + ' kg de carcaça e o do embarque ' + fmt(espE, 0) + ' kg. Confira os percentuais.');
+      }
+    });
+    try { abateWin().RC_ABATE.alertas().forEach(function (a) { out.push(a); }); } catch (e) {}
+    /* Abate x acerto do Fechamento */
+    var F = readF(), fe = null; try { fe = fechamento(); } catch (e) {}
+    (fe || []).forEach(function (e) {
+      var f = F[e.id]; if (!f || !e.abate || e.abate.varios || !e.abate.lotes) return;
+      var uma = (e.fazendas || []).length === 1, quem = e.pec + (e.fazs ? ' · ' + e.fazs : '');
+      e.abate.lotes.forEach(function (x) {
+        var nomeF = uma ? e.fazendas[0].nome : x.faz, lin = (f.linhas || {})[nrm(nomeF) + '|' + x.cat]; if (!lin || x.kg == null) return;
+        var kg = parseFloat(String(lin.kg == null ? '' : lin.kg).replace(/\./g, '').replace(',', '.'));
+        if (kg > 0 && Math.abs(kg - x.kg) / x.kg > 0.003) add('fec', 'kg|' + e.id + '|' + nrm(nomeF) + '|' + x.cat + '|' + kg, quem, 'Peso do acerto de ' + x.cat + (nomeF ? ' (' + nomeF + ')' : '') + ' é ' + fmt(kg, 2) + ' kg e o do abate ' + fmt(x.kg, 2) + ' kg.');
+        var br = parseFloat(String(lin.bruto == null ? '' : lin.bruto).replace(/\./g, '').replace(',', '.'));
+        if (kg > 0 && br > 0 && e.abate.preco) { var arr = br * 15 / kg; if (Math.abs(arr - e.abate.preco) / e.abate.preco > 0.04) add('fec', 'arr|' + e.id + '|' + nrm(nomeF) + '|' + x.cat + '|' + Math.round(arr), quem, 'A arroba do acerto de ' + x.cat + ' dá R$ ' + fmt(arr, 2) + ' e o preço de venda no abate é R$ ' + fmt(e.abate.preco, 2) + ' (premiação ou leves podem explicar).'); }
+      });
+    });
+    return out;
+  }
+  var OKK = 'rcgado.ok', ONDE = { emb: 'Embarque', aba: 'Abate', fec: 'Fechamento' }, confLista = [];
+  function okLer() { try { return JSON.parse(localStorage.getItem(OKK)) || {}; } catch (e) { return {}; } }
+  function confAtualizar() {
+    var ok = okLer(), l = [];
+    try { l = conferir().filter(function (a) { return !ok[a.id]; }); } catch (e) { l = []; }
+    confLista = l;
+    var b = $('#conf'); b.hidden = !l.length;
+    if (l.length) b.textContent = '⚠ ' + l.length + (l.length === 1 ? ' coisa para conferir' : ' coisas para conferir') + ' · toque para ver';
+    if (!$('#confSheet').hidden) confDesenhar();
+  }
+  function confDesenhar() {
+    var h = '<h2>Para conferir</h2><p class="muted small">Só avisos: nada foi alterado. Se estiver certo, toque em "Está certo" e o aviso some.</p>';
+    if (!confLista.length) h += '<p>Nada para conferir.</p>';
+    confLista.forEach(function (a, i) { h += '<div class="it"><div class="tg">' + ONDE[a.onde] + '</div><b>' + esc(a.quem) + '</b><p style="margin:4px 0 8px">' + esc(a.txt) + '</p><div class="row"><button class="btn sm" data-ir="' + i + '">Ir para ' + ONDE[a.onde] + '</button><button class="btn sm alt" data-ok="' + i + '">Está certo</button></div></div>'; });
+    h += '<div class="row" style="margin-top:12px"><button class="btn alt block" data-fechar="1">Fechar</button></div>';
+    $('#confIn').innerHTML = h;
+  }
+  $('#conf').addEventListener('click', function () { confDesenhar(); $('#confSheet').hidden = false; });
+  $('#confSheet').addEventListener('click', function (e) {
+    var t = e.target;
+    if (t.id === 'confSheet' || t.dataset.fechar) { $('#confSheet').hidden = true; return; }
+    if (t.dataset.ir != null) { var a = confLista[+t.dataset.ir]; $('#confSheet').hidden = true; if (a) go(a.onde); }
+    if (t.dataset.ok != null) { var b = confLista[+t.dataset.ok]; if (b) { var o = okLer(); o[b.id] = 1; try { localStorage.setItem(OKK, JSON.stringify(o)); } catch (x) {} confAtualizar(); } }
+  });
+  var confT = null, confAgenda = function () { clearTimeout(confT); confT = setTimeout(confAtualizar, 700); };
+  window.addEventListener('storage', confAgenda);
+  setInterval(function () { if (!document.hidden) confAtualizar(); }, 4000);
+  setTimeout(confAtualizar, 1500);
 
   /* ---------- leitura/escrita dos dois bancos (mesma origem) ---------- */
   function readE() { try { var d = JSON.parse(localStorage.getItem(EK)); if (d && Array.isArray(d.lotes)) { d.progs = Array.isArray(d.progs) ? d.progs : []; return d; } } catch (e) {} return { lotes: [], progs: [] }; }

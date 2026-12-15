@@ -175,3 +175,11 @@ No Financeiro, a comissão do comprador pode ser digitada em cada acerto (vazio 
 - O Histórico só avisa "Falta..." de pesos e valores (quantidade, peso da fazenda, rendimento, peso de entrada, peso do frigorífico e precoce marcado). Sequência, curral e bezerros não geram aviso.
 - Aba Abate, tela do dia: quadro **Sequência e curral** no topo, ordenado pela sequência (sequência, curral, pecuarista, fazenda, quantidade).
 - Histórico: ao buscar um pecuarista ou fazenda, aparece **Como foi nas compras anteriores**: por categoria, combinado x deu (%), sobrou ou faltou kg/cab e o valor em R$ quando há preço de venda. Só conta lotes com peso da fazenda, rendimento e peso do frigorífico.
+
+## Conferência entre as abas (v41)
+Uma faixa vermelha no topo ("coisas para conferir") aparece quando algo não bate. Toque para ver a lista; cada aviso tem **Ir para a aba** e **Está certo** (o aviso some e só volta se o número mudar). Os avisos não alteram nada.
+- **Embarque:** peso por cabeça fora de 150 a 900 kg; rendimento fora de 40 a 62%; preço da categoria mais de 12% longe da mediana dos embarques dos últimos 60 dias (precisa de pelo menos 2 outros embarques).
+- **Embarque x Abate:** abate fora do dia seguinte; frigorífico diferente; mais cabeças no abate que no embarque; faltam cabeças (só depois do dia do abate); com as cabeças iguais, peso da fazenda diferente do romaneio (mais de 0,3%) ou rendimento esperado diferente (mais de 0,5%).
+- **Abate:** média por cabeça fora do normal; rendimento fora de 40 a 62%; carcaça fora de 38 a 62% do peso da fazenda; peso do frigorífico maior que o de entrada; preço de venda mais de 10% longe do praticado no frigorífico; preço de compra e venda mais de 15% diferentes.
+- **Acerto (Fechamento):** peso do acerto diferente do peso do abate (mais de 0,3%); arroba do acerto (valor bruto) mais de 4% longe do preço de venda do abate.
+

@@ -1495,6 +1495,37 @@ input[type="date"] { flex: 1 1 0; }
       var lotes = Object.keys(porLote).map(function (id) { var o = porLote[id]; return { faz: o.faz, cat: o.cat, cab: o.cab, kg: o.falta ? null : Math.round(o.kg * 100) / 100 }; });
       return { lotes: lotes, modo: tipos.length > 1 ? 'misto' : tipos[0] || null, precoce: precoce, data: r.data, frig: r.frigorifico || '', cab: cab, kg: ok ? Math.round(kg * 100) / 100 : null, venda: ok && !semPreco ? venda : null, preco: precos.length === 1 ? precos[0] : null, currais: currais.join(', '), seqs: seqs.join(', ') };
     },
+    /* conferência com o Embarque: cada abate ligado ao romaneio, com os lotes já calculados */
+    detalhe: function (rid) {
+      return S.all.filter(function (r) { return (r.roms || []).some(function (x) { return x.id === rid; }); }).map(function (r) {
+        var so = (r.roms || []).length === 1;
+        var ls = r.lotes.filter(function (l) { return so || (l.src && l.src.rid === rid); }).map(function (l) { var k = calc(l); return { faz: l.faz || (l.src && l.src.faz) || '', cat: l.cat, q: k.q || 0, pf: k.pf || 0, esp: k.esp, pc: k.pc }; });
+        return { id: r.id, data: r.data, frig: r.frigorifico || '', pec: r.pecuarista || '', lotes: ls };
+      });
+    },
+    /* conferências só do Abate: números que não fazem sentido e preço fora do que vem sendo praticado */
+    alertas: function () {
+      var out = [], hist = {};
+      var add = function (id, quem, txt) { out.push({ onde: 'aba', id: id, quem: quem, txt: txt }); };
+      S.all.forEach(function (r) { r.lotes.forEach(function (l) { var pv = num(l.pvend); if (pv) (hist[(r.frigorifico || '') + '|' + l.cat] = hist[(r.frigorifico || '') + '|' + l.cat] || []).push({ rid: r.id, d: r.data, p: pv }); }); });
+      S.all.forEach(function (r) {
+        r.lotes.forEach(function (l) {
+          var k = calc(l), cat = CATS[l.cat], quem = ((r.pecuarista || '').trim() || 'Sem nome') + (l.faz ? ' · ' + l.faz : '') + ' · ' + cat[2], base = r.id + '|' + l.id + '|';
+          if (k.q && k.pf) { var m = k.pf / k.q; if (m < 150 || m > 900) add(base + 'media|' + Math.round(m), quem, 'Peso da fazenda dá ' + f2(m) + ' kg por cabeça. Confira as cabeças e o peso.'); }
+          if (k.rend && (k.rend < 40 || k.rend > 62)) add(base + 'rend|' + k.rend, quem, 'Rendimento esperado de ' + f2(k.rend) + '% está fora do normal.');
+          if (k.pc && k.pf) { var p = k.pc / k.pf * 100; if (p < 38 || p > 62) add(base + 'car|' + Math.round(p * 10), quem, 'A carcaça deu ' + f2(p) + '% do peso da fazenda. Confira o peso do frigorífico.'); }
+          if (k.pc && k.pe && k.pc > k.pe) add(base + 'pcpe|' + k.pc + '|' + k.pe, quem, 'Peso do frigorífico (' + f0(k.pc) + ' kg) maior que o peso de entrada (' + f0(k.pe) + ' kg).');
+          else if (k.pe && k.pf && k.pe > k.pf * 1.01) add(base + 'pepf|' + k.pe + '|' + k.pf, quem, 'Peso de entrada (' + f0(k.pe) + ' kg) maior que o peso da fazenda (' + f0(k.pf) + ' kg).');
+          var pv = num(l.pvend), pc2 = num(l.pcomp);
+          if (pv) {
+            var hs = (hist[(r.frigorifico || '') + '|' + l.cat] || []).filter(function (x) { return x.rid !== r.id; }).sort(function (a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 10).map(function (x) { return x.p; }).sort(function (a, b) { return a - b; });
+            if (hs.length >= 2) { var med = hs[Math.floor(hs.length / 2)]; if (Math.abs(pv - med) / med > 0.1) add(base + 'pv|' + pv, quem, 'Preço de venda R$ ' + f2(pv) + ' está longe do que vem sendo praticado no ' + (r.frigorifico || 'frigorífico') + ' (cerca de R$ ' + f2(med) + ').'); }
+          }
+          if (pv && pc2 && Math.abs(pv - pc2) / pc2 > 0.15) add(base + 'cv|' + pc2 + '|' + pv, quem, 'Preço de compra R$ ' + f2(pc2) + ' e de venda R$ ' + f2(pv) + ' diferem mais de 15%.');
+        });
+      });
+      return out;
+    },
     ligados: function (rid) { return S.all.filter(function (r) { return (r.roms || []).some(function (x) { return x.id === rid; }); }).map(function (r) { return { id: r.id, data: r.data, frigorifico: r.frigorifico }; }); },
     abrir: async function (id) { var r = S.all.find(function (x) { return x.id === id; }); if (!r) return false; await closeEditor(); setTab('dia'); if (S.date !== r.data) await changeDate(r.data); await openRec(id); return true; },
     novoDoRomaneio: async function (o) {
