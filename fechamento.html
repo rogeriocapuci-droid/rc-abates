@@ -470,7 +470,65 @@ label.marca input { width: 24px; min-height: 24px; flex: none; }
     if (c) { aberto = c.dataset.id; desenhar(); window.scrollTo(0, 0); return; }
     if (ev.target.closest('[data-voltar]')) { aberto = null; desenhar(); }
   });
-  window.RC_FECH = { atualizar: desenhar };
+  /* Importar acerto do frigorífico (PDF lido na aba Importar): acha o embarque e propõe peso e valor por categoria */
+  var BR2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function propor(d) {
+    var PARASITA = { ltda: 1, agro: 1, pecuaria: 1, comercial: 1, industrial: 1, comercio: 1, industria: 1, fazenda: 1, faz: 1, sitio: 1, participacoes: 1, empreendimentos: 1, agropecuaria: 1, da: 1, de: 1, do: 1, dos: 1, das: 1, e: 1, sa: 1, me: 1, epp: 1, eireli: 1, par: 1 };
+    var toks = function (t) { return chave(t).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 2 && !PARASITA[w]; }); };
+    var alvo = toks([d.fornecedor, d.endereco].join(' ')), L = lista() || [], saida = { embarques: [] };
+    var jbs = /jbs|friboi/, souJbs = d.frigorifico === 'JBS';
+    var antes = function (iso) { var q = iso.split('-').map(Number), t = new Date(q[0], q[1] - 1, q[2] - 1); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); };
+    L.forEach(function (e) {
+      var fr = chave((e.abate && e.abate.frig) || e.frig || '');
+      if (fr && jbs.test(fr) !== souJbs) return;
+      if (e.data && d.data && e.data > d.data) return;
+      var nomes = toks([e.pec, e.fazs].join(' ')), score = 0;
+      alvo.forEach(function (w) { if (nomes.indexOf(w) >= 0) score++; });
+      var f = ler()[e.id] || {}, pf = porFazenda(e), uma = pf.length === 1;
+      var item = { id: e.id, data: e.data, pec: e.pec, fazs: e.fazs, score: score + (!souJbs && d.data && e.data === antes(d.data) ? 1 : 0), linhas: [], liq: null, ctr: null, avisos: [] };
+      d.linhas.forEach(function (a) {
+        var alvos = [];
+        pf.forEach(function (x) { x.linhas.forEach(function (l) { if (l.cat === a.cat) alvos.push({ z: x.z, l: l }); }); });
+        if (!alvos.length) { item.avisos.push('O embarque não tem ' + a.nome.toLowerCase() + '. Esta linha do acerto ficou de fora.'); return; }
+        if (alvos.length > 1) { item.avisos.push(a.nome + ' está em mais de uma fazenda do embarque; separe a mão (' + alvos.map(function (t) { return t.z.nome; }).join(', ') + ').'); return; }
+        var t = alvos[0], at = (f.linhas || {})[t.l.id] || {};
+        var cabApp = t.l.cab;
+        item.linhas.push({ id: t.l.id, faz: t.z.nome, cat: a.cat, nome: a.nome, q: a.q, cabApp: cabApp,
+          campos: [
+            { k: 'kg', rot: 'Peso no frigorífico (kg)', atual: String(at.kg || ''), novo: BR2.format(a.kg) },
+            { k: 'bruto', rot: 'Valor total no acerto (R$)', atual: String(at.bruto || ''), novo: BR2.format(a.total) }
+          ], aviso: cabApp && cabApp !== a.q ? 'No app são ' + cabApp + ' cabeças e o acerto tem ' + a.q + '.' : '' });
+      });
+      item.linhas.forEach(function (l) { l.campos.forEach(function (c) { c.vazio = !String(c.atual).trim(); c.igual = !c.vazio && num(c.atual) === num(c.novo); }); });
+      var liqDoc = d.liquido != null ? d.liquido : d.totalMercadorias;
+      if (uma && d.contrato) {
+        var zc = pf[0].z, ac = (f.ctr || {})[fk(zc)];
+        item.ctr = { k: 'ctr', faz: zc.nome, rot: 'Número do contrato', atual: String(ac == null ? (f.contrato || '') : ac), novo: String(d.contrato) };
+        item.ctr.vazio = !item.ctr.atual.trim(); item.ctr.igual = !item.ctr.vazio && item.ctr.atual.trim() === item.ctr.novo;
+      }
+      if (uma && liqDoc != null) {
+        var z = pf[0].z, at = (f.liqFaz || {})[fk(z)];
+        item.liq = { k: 'liq', faz: z.nome, rot: 'Líquido do acerto (R$)', atual: String(at == null ? (f.liq || '') : at), novo: BR2.format(liqDoc) };
+        item.liq.vazio = !String(item.liq.atual).trim(); item.liq.igual = !item.liq.vazio && num(item.liq.atual) === num(item.liq.novo);
+      }
+      saida.embarques.push(item);
+    });
+    saida.embarques.sort(function (a, b) { return b.score - a.score || (a.data < b.data ? 1 : -1); });
+    return saida;
+  }
+  function aplicar(eid, escolhas) {
+    var e = (lista() || []).filter(function (x) { return x.id === eid; })[0]; if (!e) return 0;
+    var f = ler()[eid] || {}, n = 0;
+    f.linhas = f.linhas || {}; f.liqFaz = f.liqFaz || {};
+    (escolhas || []).forEach(function (c) {
+      if (c.k === 'kg' || c.k === 'bruto') { var o = f.linhas[c.id] || (f.linhas[c.id] = {}); o[c.k] = String(c.v); n++; }
+      else if (c.k === 'liq') { f.liqFaz[chave(c.faz)] = String(c.v); n++; }
+      else if (c.k === 'ctr') { f.ctr = f.ctr || {}; f.ctr[chave(c.faz)] = String(c.v); n++; }
+    });
+    if (n) { f.ts = Date.now(); gravar(eid, f); try { desenhar(); } catch (x) {} }
+    return n;
+  }
+  window.RC_FECH = { atualizar: desenhar, proporAcerto: propor, aplicarAcerto: aplicar };
   desenhar();
 })();
 </script>

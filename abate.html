@@ -1537,6 +1537,60 @@ input[type="date"] { flex: 1 1 0; }
       renderEditor(); renderList(); setView('edit'); window.scrollTo(0, 0); touched();
       return true;
     },
+    /* Importar romaneio de abate do frigorífico (PDF lido na aba Importar): acha o abate já lançado e propõe pesos e sequência */
+    proporRomaneio: function (d) {
+      var PARASITA = { ltda: 1, agro: 1, pecuaria: 1, comercial: 1, industrial: 1, comercio: 1, industria: 1, fazenda: 1, faz: 1, sitio: 1, participacoes: 1, empreendimentos: 1, agropecuaria: 1, da: 1, de: 1, do: 1, dos: 1, das: 1, e: 1, sa: 1, s: 1, a: 1, me: 1, epp: 1, eireli: 1 };
+      var toks = function (t) { return norm(t).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(function (w) { return w.length > 2 && !PARASITA[w]; }); };
+      var alvo = toks([d.terceiro, d.fazenda, d.entrega].join(' '));
+      var jbs = /jbs|friboi/;
+      var dia = S.all.filter(function (r) { return r.data === d.data && (!(r.frigorifico || '').trim() || jbs.test(norm(r.frigorifico))); });
+      var out = { data: d.data, recs: [], totalDia: S.all.filter(function (r) { return r.data === d.data; }).length };
+      dia.forEach(function (r) {
+        var nomes = toks([r.pecuarista].concat(r.lotes.map(function (l) { return l.faz; })).join(' '));
+        var score = 0; alvo.forEach(function (w) { if (nomes.indexOf(w) >= 0) score++; });
+        var item = { id: r.id, pec: r.pecuarista || '', frig: r.frigorifico || '', score: score, lotes: [], sobras: [] };
+        var cats = d.cats.slice(), usados = {};
+        var porSexoLotes = function (sx) { return r.lotes.filter(function (l) { return SEXO[l.cat] === sx; }); };
+        r.lotes.forEach(function (l, i) {
+          var ca = cats.filter(function (c) { return c.cat === l.cat && !usados[c.cat]; }), nota = '';
+          if (!ca.length) {
+            var sx = SEXO[l.cat], mesmoSexo = porSexoLotes(sx);
+            var exato = r.lotes.some(function (z) { return z !== l && cats.some(function (c) { return c.cat === z.cat; }); });
+            if (mesmoSexo.length === 1 && !exato) { ca = cats.filter(function (c) { return SEXO[c.cat] === sx && !usados[c.cat]; }); if (ca.length > 1) nota = 'Somei ' + ca.map(function (c) { return c.nome.toLowerCase(); }).join(' + ') + ' neste lote.'; else if (ca.length) nota = 'O romaneio chama de ' + ca[0].nome.toLowerCase() + ' e o lote está como ' + CATS[l.cat][0] + '.'; }
+          }
+          if (!ca.length) return;
+          ca.forEach(function (c) { usados[c.cat] = 1; });
+          var q = ca.reduce(function (t, c) { return t + c.q; }, 0), kg = Math.round(ca.reduce(function (t, c) { return t + c.kg; }, 0) * 100) / 100;
+          var si = Math.min.apply(null, ca.map(function (c) { return c.seqIni; })), sf = Math.max.apply(null, ca.map(function (c) { return c.seqFim; }));
+          var k = calc(l), qApp = k.q || 0, avisos = [];
+          if (qApp && qApp !== q) avisos.push('No app há ' + qApp + ' cabeças e o frigorífico abateu ' + q + '. Não mexi nas cabeças.');
+          var pcv = l.pcm === 'media' ? Math.round(kg / q * 100) / 100 : kg;
+          var campos = [
+            { k: 'pc', rot: l.pcm === 'media' ? 'Peso do frigorífico (média kg/cab)' : 'Peso do frigorífico (kg, total)', atual: String(l.pc || ''), novo: fmtN(pcv, 0, 2) },
+            { k: 'si', rot: 'Sequência: início', atual: String(l.si || ''), novo: String(si) },
+            { k: 'sf', rot: 'Sequência: fim', atual: String(l.sf || ''), novo: String(sf) }
+          ];
+          campos.forEach(function (c) { c.vazio = !String(c.atual).trim(); c.igual = !c.vazio && (c.k === 'pc' ? num(c.atual) === num(c.novo) : String(c.atual).trim() === c.novo); });
+          if (nota) avisos.unshift(nota);
+          item.lotes.push({ i: i, faz: l.faz || '', cat: l.cat, qApp: qApp, qDoc: q, kg: kg, campos: campos, avisos: avisos });
+        });
+        item.sobras = cats.filter(function (c) { return !usados[c.cat]; }).map(function (c) { return c.nome + ' (' + c.q + ' cab)'; });
+        out.recs.push(item);
+      });
+      out.recs.sort(function (a, b) { return b.score - a.score; });
+      return out;
+    },
+    aplicarRomaneio: async function (recId, escolhas) {
+      await closeEditor();
+      var r0 = S.all.find(function (x) { return x.id === recId; }); if (!r0) return 0;
+      var r = clone(r0), n = 0;
+      (escolhas || []).forEach(function (e) {
+        var l = r.lotes[e.i]; if (!l || ['pc', 'si', 'sf'].indexOf(e.k) < 0) return;
+        l[e.k] = String(e.v); n++;
+      });
+      if (n) { r.ts = Date.now(); await S.storage.save(r); }
+      return n;
+    },
     frigorifico: function () { return lastFrig(); },
     atualizar: function () { if (!S.draft && !S.loading) renderList(); },
     novoDaProg: async function (pid, data) {

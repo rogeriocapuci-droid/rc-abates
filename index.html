@@ -21,7 +21,7 @@ body { display: flex; flex-direction: column; height: 100dvh; padding-top: env(s
 .frames iframe, .frames .panel { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
 .frames [hidden] { display: none !important; }
 .panel { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px 24px; }
-.tabbar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.tabbar { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
 .tabbar button { border: 0; background: none; color: var(--muted); min-height: 54px; font: 700 12px/1.2 inherit; display: grid; place-items: center; gap: 2px; padding: 6px 0; letter-spacing: .02em; }
 .tabbar button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar button[aria-selected="true"] { color: var(--green); }
@@ -55,6 +55,12 @@ p { margin: 0 0 10px; line-height: 1.4; }
 .sheet .in { background: var(--bg); width: 100%; max-height: 86dvh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 14px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
 .sheet .it { border-top: 1px solid var(--line); padding: 10px 0; }
 .sheet .tg { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--warn); }
+
+.cmp { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.cmp span { flex: 1; color: var(--muted); } .cmp b { text-align: right; } .cmp.dif b { color: var(--warn); } .cmp.ok b { color: var(--green); }
+.cmp input { width: 22px; height: 22px; flex: none; }
+.tb { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0; } .tb th { text-align: left; font-size: 11px; color: var(--muted); text-transform: uppercase; } .tb td, .tb th { padding: 5px 4px; border-top: 1px solid var(--line); } .tb .tot td { font-weight: 800; }
+.enc { border-top: 2px solid var(--line); margin-top: 12px; padding-top: 6px; } .enc h3 { margin: 6px 0; font-size: 15px; } .lote { padding: 6px 0; } .card .ok { color: var(--green); } .card .aviso { color: var(--warn); }
 </style></head>
 <body>
 <button class="nov" id="sy-nov" hidden>Há dados novos do outro aparelho. Toque para atualizar.</button>
@@ -65,21 +71,25 @@ p { margin: 0 0 10px; line-height: 1.4; }
   <iframe id="f-aba" src="abate.html" title="Abate" hidden></iframe>
   <iframe id="f-fec" src="fechamento.html" title="Fechamento" hidden></iframe>
   <section class="panel" id="p-bkp" hidden></section>
+  <section class="panel" id="p-imp" hidden></section>
 </div>
 <nav class="tabbar" role="tablist">
   <button role="tab" data-tab="emb"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.7"/><circle cx="17" cy="17.5" r="1.7"/></svg><span>Embarque</span></button>
   <button role="tab" data-tab="aba"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11zM9 20v-6h6v6"/></svg><span>Abate</span></button>
   <button role="tab" data-tab="fec"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h4"/></svg><span>Fechamento</span></button>
+  <button role="tab" data-tab="imp"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M4 15v5h16v-5"/></svg><span>Importar</span></button>
   <button role="tab" data-tab="bkp"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg><span>Backup</span></button>
 </nav>
 <script src="sync.js"></script>
+<script src="leitores.js"></script>
+<script src="importar.js"></script>
 <script>
 (function () {
   'use strict';
   var EK = 'rc_embarques_v1', AK = 'abate.v1', LK = 'rcgado.ultimoBackup', FK = 'rc_fech_v1', TK = 'rcgado.aba';
   var $ = function (s) { return document.querySelector(s); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var panes = { emb: $('#f-emb'), aba: $('#f-aba'), fec: $('#f-fec'), bkp: $('#p-bkp') };
+  var panes = { emb: $('#f-emb'), aba: $('#f-aba'), fec: $('#f-fec'), bkp: $('#p-bkp'), imp: $('#p-imp') };
   var cur = 'emb';
 
   function go(t) {
@@ -88,6 +98,7 @@ p { margin: 0 0 10px; line-height: 1.4; }
     document.querySelectorAll('.tabbar button').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.tab === t)); });
     try { localStorage.setItem(TK, t); } catch (e) {}
     if (t === 'bkp') renderBkp();
+    if (t === 'imp' && window.RCImportar) window.RCImportar.render();
     if (t === 'fec') { try { $('#f-fec').contentWindow.RC_FECH.atualizar(); } catch (e) {} }
     if (t === 'aba') { try { $('#f-aba').contentWindow.RC_ABATE.atualizar(); } catch (e) {} }
   }

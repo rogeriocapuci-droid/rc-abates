@@ -183,3 +183,13 @@ Uma faixa vermelha no topo ("coisas para conferir") aparece quando algo não bat
 - **Abate:** média por cabeça fora do normal; rendimento fora de 40 a 62%; carcaça fora de 38 a 62% do peso da fazenda; peso do frigorífico maior que o de entrada; preço de venda mais de 10% longe do praticado no frigorífico; preço de compra e venda mais de 15% diferentes.
 - **Acerto (Fechamento):** peso do acerto diferente do peso do abate (mais de 0,3%); arroba do acerto (valor bruto) mais de 4% longe do preço de venda do abate.
 
+
+## Importar documentos do frigorífico (v42)
+Aba **Importar** (5º botão da barra). O PDF salvo do e-mail é lido no próprio aparelho (leitor de PDF guardado em `vendor/`, funciona sem internet) e nada sai dele.
+- Leio: romaneio de abate da JBS, acerto da JBS, contrato da Zanchetta e acerto (relatório do pecuarista) da Zanchetta.
+- A tela mostra "o que li" com a soma conferida contra o total do próprio PDF, procura onde já está lançado (data e nome do pecuarista ou fazenda) e só preenche os campos que você deixar marcados. Campo vazio vem marcado; campo já preenchido com outro valor vem desmarcado, mostrando "atual → novo".
+- Romaneio JBS → Abate: peso do frigorífico e sequência início/fim de cada lote. Não mexe nas cabeças; avisa se o número difere.
+- Acerto JBS e Zanchetta → Fechamento: peso e valor por categoria, líquido e (Zanchetta) número do contrato. Se a categoria está em mais de uma fazenda do embarque, não preenche; separe à mão.
+- Contrato Zanchetta: só confere (programação existente, quantidade e data). Preencher a programação a partir dele é a próxima etapa.
+- Não lê CPF, CNPJ nem dados bancários. A tabela de descontos por classificação do contrato é imagem e não é lida.
+- `leitores.js` guarda só as regras de leitura; nenhum PDF nem dado de produtor está no repositório.
