@@ -1558,6 +1558,12 @@ input[type="date"] { flex: 1 1 0; }
             var exato = r.lotes.some(function (z) { return z !== l && cats.some(function (c) { return c.cat === z.cat; }); });
             if (mesmoSexo.length === 1 && !exato) { ca = cats.filter(function (c) { return SEXO[c.cat] === sx && !usados[c.cat]; }); if (ca.length > 1) nota = 'Somei ' + ca.map(function (c) { return c.nome.toLowerCase(); }).join(' + ') + ' neste lote.'; else if (ca.length) nota = 'O romaneio chama de ' + ca[0].nome.toLowerCase() + ' e o lote está como ' + CATS[l.cat][0] + '.'; }
           }
+          /* lote de fêmeas (ou machos) lançado inteiro: o frigorífico separa vaca e novilha, o app pode ter um lote só */
+          var sx2 = SEXO[l.cat], mesmo = cats.filter(function (c) { return SEXO[c.cat] === sx2 && !usados[c.cat]; });
+          var somaSx = mesmo.reduce(function (t, c) { return t + c.q; }, 0);
+          if (ca.length && mesmo.length > ca.length && porSexoLotes(sx2).length === 1 && calc(l).q === somaSx) {
+            ca = mesmo; nota = 'Somei ' + ca.map(function (c) { return c.nome.toLowerCase(); }).join(' + ') + ' neste lote (o app tem um lote só de ' + (sx2 === 'f' ? 'fêmeas' : 'machos') + ').';
+          }
           if (!ca.length) return;
           ca.forEach(function (c) { usados[c.cat] = 1; });
           var q = ca.reduce(function (t, c) { return t + c.q; }, 0), kg = Math.round(ca.reduce(function (t, c) { return t + c.kg; }, 0) * 100) / 100;
