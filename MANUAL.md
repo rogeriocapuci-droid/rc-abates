@@ -160,3 +160,7 @@ No peso vivo frigorífico (e na simulação), "O que você perde por cabeça" so
 Cada fazenda é lançada como vem no PDF: número do contrato, peso e valor total de cada categoria e um total líquido. A tela mostra Lucro ou Prejuízo da fazenda e a comissão; o resultado soma todas (uma fazenda compensa a outra). Sem preço no embarque, o fechamento não calcula. Comprador e escritório (50/50) aparecem só na aba Financeiro, onde o comprador pode ser informado.
 
 No prejuízo, a comissão abate primeiro; o que sobrar, positivo ou negativo, é dividido 50/50 e entra no Financeiro.
+
+Zanchetta: comissão fixa em 10% da arroba por animal. JBS: sem comissão.
+O que é recebido do frigorífico com nota (comissão; a sobra no peso vivo no frigorífico; a diferença na JBS) aparece já sem os 18% de imposto. Para mudar a porcentagem: PCT_NOTA em fechamento.html.
+No Financeiro, a comissão do comprador pode ser digitada em cada acerto (vazio = metade). O resto da comissão fica com o escritório; o lucro segue 50/50.
