@@ -346,7 +346,7 @@ input[type="date"] { flex: 1 1 0; }
   </main>
   <section id="histPane" aria-label="Histórico de abates">
     <div class="histtools">
-      <label class="f"><span>Buscar</span><input id="hq" type="search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="Pecuarista, frigorífico ou data"></label>
+      <label class="f"><span>Buscar</span><input id="hq" type="search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" placeholder="Pecuarista, fazenda, frigorífico ou data"></label>
       <div class="seg" role="radiogroup" aria-label="Filtro do histórico">
         <input type="radio" name="hf" id="hf-todos" value="todos" checked><label for="hf-todos">Todos</label>
         <input type="radio" name="hf" id="hf-pend" value="pend"><label for="hf-pend">Com pendência</label>
@@ -725,14 +725,33 @@ input[type="date"] { flex: 1 1 0; }
     return ps.map(function (r) { return bx('Embarcou ' + dd(r.data) + ': ' + esc(r.pec || 'Sem pecuarista'), esc(r.fazs || '') + ' · ' + p0(r.cab) + ' cabeças · ' + p0(r.peso) + ' kg' + (r.frig ? ' · ' + esc(r.frig) : ''), 'Criar abate' + (r.frig ? ' no ' + esc(r.frig) : ''), 'data-act="rom-novo" data-id="' + esc(r.id) + '"'); }).join('') +
       pg.map(function (p) { return bx('Programado ' + dd(p.data) + ': ' + esc(p.pec || 'Sem pecuarista'), p0(p.cab) + ' cabeças (' + p0(p.m) + ' machos · ' + p0(p.f) + ' fêmeas)' + (p.frig ? ' · ' + esc(p.frig) : '') + ' · ainda sem pesagem', 'Criar abate' + (p.frig ? ' no ' + esc(p.frig) : ''), 'data-act="prog-novo" data-id="' + esc(p.id) + '"'); }).join('');
   }
+  /* Quadro rápido do dia: onde está cada lote (sequência e curral), na ordem da sequência */
+  function quadroCurral() {
+    var xs = [];
+    S.recs.forEach(function (r0) {
+      var r = (S.draft && S.draft.id === r0.id) ? S.draft : r0;
+      r.lotes.forEach(function (l) {
+        var k = calc(l), cur = (l.cur || []).map(function (x) { return String(x || '').trim(); }).filter(Boolean).join(' · ');
+        if (!cur && k.si == null && k.sf == null) return;
+        var c = CATS[l.cat];
+        xs.push({ si: k.si, sf: k.sf, cur: cur, nome: (r.pecuarista || '').trim() || 'Sem nome', faz: l.faz || '', q: k.q, cat: k.q === 1 ? c[0] : c[1] });
+      });
+    });
+    if (!xs.length) return '';
+    xs.sort(function (a, b) { return (a.si == null ? 1e9 : a.si) - (b.si == null ? 1e9 : b.si); });
+    return '<div class="cartao" style="gap:6px"><b>Sequência e curral</b>' + xs.map(function (x) {
+      var seq = x.si != null && x.sf != null ? x.si + ' a ' + x.sf : x.si != null ? 'de ' + x.si : x.sf != null ? 'até ' + x.sf : '—';
+      return '<span class="sm" style="display:block"><b>' + esc(seq) + '</b> · Curral <b>' + (x.cur ? esc(x.cur) : '—') + '</b> · ' + esc(x.nome) + (x.faz ? ' (' + esc(x.faz) + ')' : '') + (x.q ? ' · ' + x.q + ' ' + esc(x.cat) : '') + '</span>';
+    }).join('') + '</div>';
+  }
   function renderList() {
     var box = $('#cards');
     if (S.loading) { box.innerHTML = '<p class="empty">Carregando…</p>'; return; }
     if (!S.recs.length) {
-      box.innerHTML = pendRom() + '<div class="empty"><p>Nenhum pecuarista lançado para ' + esc(dateLabel(S.date)) + '.</p><p>Toque em Novo para lançar o primeiro lote.</p></div>';
+      box.innerHTML = pendRom() +'<div class="empty"><p>Nenhum pecuarista lançado para ' + esc(dateLabel(S.date)) + '.</p><p>Toque em Novo para lançar o primeiro lote.</p></div>';
       return;
     }
-    box.innerHTML = pendRom() + S.recs.map(function (r0) {
+    box.innerHTML = pendRom() + quadroCurral() + S.recs.map(function (r0) {
       var r = (S.draft && S.draft.id === r0.id) ? S.draft : r0;
       var st = STATUS[recStatus(r)];
       var lots = r.lotes.map(function (l, i) {
@@ -803,10 +822,9 @@ input[type="date"] { flex: 1 1 0; }
       if (k.parts) k.parts.forEach(function (p, n) { if (!(p.q && p.pf && p.rend)) crit.push(pre + 'dados da parte ' + (n + 1)); });
       else if (!k.rend) crit.push(pre + 'rendimento');
       if (!k.pc) crit.push(pre + 'peso do frigorífico');
-      if (k.si == null || k.sf == null) sec.push(pre + 'sequência');
+      /* sequência, curral e bezerros não geram aviso: são só para achar o gado ou informação; avisos ficam para pesos e valores */
       if (l.lem && l.lem.prec && k.prec == null) sec.push(pre + 'precoce');
       if (!k.pe) sec.push(pre + 'peso de entrada');
-      if (l.cat === 'vaca' && !(l.bez.g || l.bez.m || l.bez.p)) sec.push(pre + 'bezerros');
       LEMB.forEach(function (x) { if (l.lem && l.lem[x[0]] && lem.indexOf(x[1]) < 0) lem.push(x[1]); });
     });
     return { crit: crit, sec: sec, lem: lem };
@@ -818,6 +836,31 @@ input[type="date"] { flex: 1 1 0; }
     if (t === 'hist') renderHist(); else window.scrollTo(0, 0);
   }
   function isoBR(d) { var p = d.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+  /* Memória de compra: por pecuarista e categoria, quanto rendeu em relação ao combinado (só lotes com peso da fazenda, rendimento e peso do frigorífico) */
+  function comoFoi(vis) {
+    var g = {}, ordem = [];
+    vis.forEach(function (x) {
+      var nome = (x.r.pecuarista || '').trim() || 'Sem nome';
+      x.r.lotes.forEach(function (l) {
+        var k = calc(l); if (!(k.q && k.pf && k.pc && k.esp != null)) return;
+        var id = norm(nome) + '|' + l.cat, o = g[id];
+        if (!o) { o = g[id] = { nome: nome, cat: l.cat, ab: {}, q: 0, pf: 0, esp: 0, pc: 0, rs: 0, rsN: 0, n: 0 }; ordem.push(id); }
+        o.ab[x.r.id] = 1; o.n++; o.q += k.q; o.pf += k.pf; o.esp += k.esp; o.pc += k.pc;
+        var v = valorDif(l, k); if (v != null) { o.rs += v; o.rsN++; }
+      });
+    });
+    if (!ordem.length) return '';
+    ordem.sort(function (a, b) { return g[a].nome.localeCompare(g[b].nome, 'pt-BR') || g[a].cat.localeCompare(g[b].cat); });
+    var ult = ''; var h = '<div class="cartao" style="gap:7px;margin-bottom:10px"><b>Como foi nas compras anteriores</b>';
+    ordem.slice(0, 12).forEach(function (id) {
+      var o = g[id], c = CATS[o.cat], dif = o.pc - o.esp, dm = dif / o.q, nab = Object.keys(o.ab).length;
+      if (o.nome !== ult) { h += '<span class="sm" style="display:block;margin-top:4px"><b>' + esc(o.nome) + '</b></span>'; ult = o.nome; }
+      h += '<span class="sm" style="display:block">' + o.q + ' ' + (o.q === 1 ? c[0] : c[1]) + ' em ' + nab + (nab === 1 ? ' abate' : ' abates') +
+        ' · combinado <b>' + f2(o.esp / o.pf * 100) + '%</b> · deu <b>' + f2(o.pc / o.pf * 100) + '%</b> · <b>' + (Math.abs(dm) < 0.005 ? 'sem diferença' : (dm > 0 ? 'sobrou ' : 'faltou ') + f2(Math.abs(dm)) + ' kg/cab') + '</b>' +
+        (o.rsN === o.n && Math.abs(o.rs) >= 0.005 ? ' · R$ ' + (o.rs < 0 ? '−' : '') + fmtN(Math.abs(o.rs), 2, 2) : '') + '</span>';
+    });
+    return h + '</div>';
+  }
   function renderHist() {
     var box = $('#hist'), sum = $('#histsum');
     if (!box) return;
@@ -829,12 +872,12 @@ input[type="date"] { flex: 1 1 0; }
     var vis = rows.filter(function (x) {
       if (S.hf === 'pend' && !(x.p.crit.length || x.p.sec.length)) return false;
       if (!q) return true;
-      var hay = norm([x.r.pecuarista, x.r.frigorifico, isoBR(x.r.data), x.r.data, dateLabel(x.r.data)].join(' '));
+      var hay = norm([x.r.pecuarista, x.r.frigorifico, x.r.lotes.map(function (l) { return l.faz || ''; }).join(' '), isoBR(x.r.data), x.r.data, dateLabel(x.r.data)].join(' '));
       return hay.indexOf(q) >= 0;
     });
     sum.textContent = rows.length ? rows.length + (rows.length === 1 ? ' abate' : ' abates') + ' · ' + withP + (withP === 1 ? ' com pendência' : ' com pendência') : '';
     if (!vis.length) { box.innerHTML = '<div class="empty"><p>' + (rows.length ? 'Nenhum abate encontrado com esse filtro.' : 'Nenhum abate lançado ainda.') + '</p></div>'; return; }
-    var html = '', last = '';
+    var html = q ? comoFoi(vis) : '<p class="hint" style="margin:0 0 8px">Busque o pecuarista ou a fazenda para ver como foram as compras anteriores.</p>', last = '';
     vis.forEach(function (x) {
       var r = x.r, p = x.p, st = STATUS[recStatus(r)];
       if (r.data !== last) { var dl = dateLabel(r.data); html += '<div class="hdate">' + esc(dl.charAt(0).toUpperCase() + dl.slice(1)) + '</div>'; last = r.data; }

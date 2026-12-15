@@ -170,3 +170,8 @@ No Financeiro, a comissão do comprador pode ser digitada em cada acerto (vazio 
 - Cada romaneio, programação, abate e acerto é um documento; na mudança dos dois lados vale a mais recente.
 - Na primeira entrada de um aparelho, o que já está na nuvem prevalece sobre o registro igual dele.
 - Sumiço em massa de registros não é tratado como exclusão.
+
+## Avisos, quadro de sequência e memória de compra (v40)
+- O Histórico só avisa "Falta..." de pesos e valores (quantidade, peso da fazenda, rendimento, peso de entrada, peso do frigorífico e precoce marcado). Sequência, curral e bezerros não geram aviso.
+- Aba Abate, tela do dia: quadro **Sequência e curral** no topo, ordenado pela sequência (sequência, curral, pecuarista, fazenda, quantidade).
+- Histórico: ao buscar um pecuarista ou fazenda, aparece **Como foi nas compras anteriores**: por categoria, combinado x deu (%), sobrou ou faltou kg/cab e o valor em R$ quando há preço de venda. Só conta lotes com peso da fazenda, rendimento e peso do frigorífico.
