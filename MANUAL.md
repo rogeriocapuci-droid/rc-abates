@@ -164,3 +164,9 @@ No prejuízo, a comissão abate primeiro; o que sobrar, positivo ou negativo, é
 Zanchetta: comissão fixa em 10% da arroba por animal. JBS: sem comissão.
 O que é recebido do frigorífico com nota (comissão; a sobra no peso vivo no frigorífico; a diferença na JBS) aparece já sem os 18% de imposto. Para mudar a porcentagem: PCT_NOTA em fechamento.html.
 No Financeiro, a comissão do comprador pode ser digitada em cada acerto (vazio = metade). O resto da comissão fica com o escritório; o lucro segue 50/50.
+
+## Sincronização entre aparelhos (v39)
+- `sync.js`, na aba Backup: login com e-mail e senha do Firebase; a senha não fica guardada.
+- Cada romaneio, programação, abate e acerto é um documento; na mudança dos dois lados vale a mais recente.
+- Na primeira entrada de um aparelho, o que já está na nuvem prevalece sobre o registro igual dele.
+- Sumiço em massa de registros não é tratado como exclusão.
