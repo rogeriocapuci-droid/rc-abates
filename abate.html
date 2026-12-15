@@ -751,7 +751,7 @@ input[type="date"] { flex: 1 1 0; }
       box.innerHTML = pendRom() +'<div class="empty"><p>Nenhum pecuarista lançado para ' + esc(dateLabel(S.date)) + '.</p><p>Toque em Novo para lançar o primeiro lote.</p></div>';
       return;
     }
-    box.innerHTML = pendRom() + quadroCurral() + S.recs.map(function (r0) {
+    box.innerHTML = pendRom() + S.recs.map(function (r0) {
       var r = (S.draft && S.draft.id === r0.id) ? S.draft : r0;
       var st = STATUS[recStatus(r)];
       var lots = r.lotes.map(function (l, i) {
