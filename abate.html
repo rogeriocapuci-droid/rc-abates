@@ -837,6 +837,33 @@ input[type="date"] { flex: 1 1 0; }
   }
   function isoBR(d) { var p = d.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
   /* Memória de compra: por pecuarista e categoria, quanto rendeu em relação ao combinado (só lotes com peso da fazenda, rendimento e peso do frigorífico) */
+  /* Categoria que veio diferente do embarcado (ex.: embarcou novilha, no abate vieram vacas): fica na memória do pecuarista */
+  function mistura(vis) {
+    var X = RCX(), emb = []; try { emb = (X && X.embCats && X.embCats()) || []; } catch (e) {}
+    if (!emb.length) return '';
+    var ult = {}, out = [];
+    vis.forEach(function (x) {
+      var r = x.r, nome = (r.pecuarista || '').trim(), n = norm(nome); if (!n) return;
+      var ab = {}; r.lotes.forEach(function (l) { var q = calc(l).q; if (q) ab[l.cat] = (ab[l.cat] || 0) + q; });
+      if (!Object.keys(ab).length) return;
+      var e = null; emb.forEach(function (z) {
+        var a = norm(z.pec), dd = Math.round((new Date(r.data) - new Date(z.data)) / 864e5);
+        if (a && (a === n || a.indexOf(n) === 0 || n.indexOf(a) === 0) && dd >= 0 && dd <= 3 && (!e || z.data > e.data)) e = z;
+      });
+      if (!e) return;
+      var difere = Object.keys(ab).some(function (k) { return (ab[k] || 0) !== (e.cats[k] || 0); }) || Object.keys(e.cats).some(function (k) { return (ab[k] || 0) !== (e.cats[k] || 0); });
+      var tE = 0, tA = 0; Object.keys(e.cats).forEach(function (k) { tE += e.cats[k]; }); Object.keys(ab).forEach(function (k) { tA += ab[k]; });
+      if (!difere || Math.abs(tE - tA) > Math.max(2, tE * 0.1)) return;
+      var key = n; if (ult[key] && ult[key].data >= r.data) return;
+      ult[key] = { data: r.data, nome: nome, e: e.cats, a: ab, tA: tA };
+    });
+    Object.keys(ult).forEach(function (k) {
+      var u = ult[k];
+      function lista(o) { return Object.keys(o).filter(function (c) { return o[c]; }).map(function (c) { return o[c] + ' ' + (o[c] === 1 ? CATS[c][0] : CATS[c][1]); }).join(' + '); }
+      out.push('<span class="sm" style="display:block;margin-top:4px"><b>' + esc(u.nome) + '</b> · última compra (' + isoBR(u.data) + '): embarcou <b>' + lista(u.e) + '</b> · no abate vieram <b>' + lista(u.a) + '</b>. O frigorífico paga cada categoria pelo seu preço; veja se desconta ou assume.</span>');
+    });
+    return out.length ? '<span class="sm" style="display:block;margin-top:8px"><b>Categoria diferente do embarcado</b></span>' + out.join('') : '';
+  }
   function comoFoi(vis) {
     var g = {}, ordem = [];
     vis.forEach(function (x) {
@@ -849,7 +876,8 @@ input[type="date"] { flex: 1 1 0; }
         var v = valorDif(l, k); if (v != null) { o.rs += v; o.rsN++; }
       });
     });
-    if (!ordem.length) return '';
+    var mist = mistura(vis);
+    if (!ordem.length && !mist) return '';
     ordem.sort(function (a, b) { return g[a].nome.localeCompare(g[b].nome, 'pt-BR') || g[a].cat.localeCompare(g[b].cat); });
     var ult = ''; var h = '<div class="cartao" style="gap:7px;margin-bottom:10px"><b>Como foi nas compras anteriores</b>';
     ordem.slice(0, 12).forEach(function (id) {
@@ -859,7 +887,7 @@ input[type="date"] { flex: 1 1 0; }
         ' · combinado <b>' + f2(o.esp / o.pf * 100) + '%</b> · deu <b>' + f2(o.pc / o.pf * 100) + '%</b> · <b>' + (Math.abs(dm) < 0.005 ? 'sem diferença' : (dm > 0 ? 'sobrou ' : 'faltou ') + f2(Math.abs(dm)) + ' kg/cab') + '</b>' +
         (o.rsN === o.n && Math.abs(o.rs) >= 0.005 ? ' · R$ ' + (o.rs < 0 ? '−' : '') + fmtN(Math.abs(o.rs), 2, 2) : '') + '</span>';
     });
-    return h + '</div>';
+    return h + mist + '</div>';
   }
   function renderHist() {
     var box = $('#hist'), sum = $('#histsum');

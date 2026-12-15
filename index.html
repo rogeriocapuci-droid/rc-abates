@@ -144,6 +144,13 @@ p { margin: 0 0 10px; line-height: 1.4; }
       return { frig: l.frigorifico || '', id: l.id, data: l.data, pec: l.pecuarista || '', fazs: nomes.join(', '), cab: cab, peso: peso };
     }).filter(function (r) { return r.cab > 0; }).sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : 0; });
   }
+  function embCats() {
+    var M = { B: 'boi', C: 'boi', M: 'boi', N: 'novilha', V: 'vaca', L: 'vaca' };
+    return readE().lotes.filter(function (l) { return !l.exemplo; }).map(function (l) {
+      var c = {}; (l.folhas || []).forEach(function (f) { (f.cells || []).forEach(function (x) { var k = M[x.cat]; if (k) c[k] = (c[k] || 0) + (+x.n || 0); }); });
+      return { id: l.id, data: l.data, pec: l.pecuarista || '', cats: c };
+    }).filter(function (r) { return Object.keys(r.cats).length; });
+  }
   function progs() {
     var E = readE();
     return E.progs.map(function (pr) {
@@ -186,7 +193,7 @@ p { margin: 0 0 10px; line-height: 1.4; }
   }
   window.RC = {
     fechamento: fechamento,
-    romaneios: romaneios, grupos: grupos, progs: progs, nomes: nomes,
+    romaneios: romaneios, embCats: embCats, grupos: grupos, progs: progs, nomes: nomes,
     ligados: function (id) { try { return abateWin().RC_ABATE.ligados(id); } catch (e) { return []; } },
     frigorifico: function () { try { return abateWin().RC_ABATE.frigorifico(); } catch (e) { return ''; } },
     enviar: async function (id, data, frig) { go('aba'); try { return await abateWin().RC_ABATE.novoDoRomaneio({ id: id, data: data, frigorifico: frig }); } catch (e) { return false; } },
