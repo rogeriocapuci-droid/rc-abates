@@ -956,7 +956,7 @@ input[type="date"] { flex: 1 1 0; }
       return '<div class="blk"><div class="bh"><span class="num">' + nr + '</span><h4>' + title + ' <small>' + small + '</small></h4></div>' + inner + '<div class="bubs" data-b="' + nr + '-' + i + '"></div>' + (after || '') + '</div>';
     }
     return '<div class="lot t' + (i % 2) + '" data-lot="' + i + '">' +
-      '<div class="lothead"><div class="lt"><h3>Lote ' + (i + 1) + (l.faz ? ' · ' + esc(l.faz) : '') + '</h3><span data-chip="' + i + '"></span></div>' + (n > 1 ? '<button type="button" class="link danger" data-act="rm-lot" data-l="' + i + '">Remover lote</button>' : '') + '</div>' +
+      '<div class="lothead"><div class="lt"><h3>Lote ' + (i + 1) + ' · ' + CATS[l.cat][2] + (l.faz ? ' · ' + esc(l.faz) : '') + '</h3><span data-chip="' + i + '"></span></div>' + (n > 1 ? '<button type="button" class="link danger" data-act="rm-lot" data-l="' + i + '">Remover lote</button>' : '') + '</div>' +
       blk(1, 'Informação do abate', 'dia anterior',
         (S.draft && S.draft.lotes.some(function (z) { return z.faz; }) ? field(i, 'faz', 'Fazenda (nota fiscal)', l.faz, { mode: 'text' }) : '') +
         '<div class="seg" role="radiogroup" aria-label="Categoria do lote ' + (i + 1) + '">' + seg + '</div>' +
@@ -1350,7 +1350,7 @@ input[type="date"] { flex: 1 1 0; }
       if (!b || !S.draft) return;
       var a = b.dataset.act;
       if (a === 'back') closeEditor();
-      else if (a === 'add-lot') { var nl0 = newLot(); var ul = S.draft.lotes[S.draft.lotes.length - 1]; if (ul && ul.faz) nl0.faz = ul.faz; var dr1 = defRend('boi'); if (dr1) nl0.rend = dr1; S.draft.lotes.push(nl0); touched(); renderEditor(); }
+      else if (a === 'add-lot') { var nl0 = newLot(); var ul = S.draft.lotes[S.draft.lotes.length - 1]; if (ul && ul.faz) nl0.faz = ul.faz; var dr1 = defRend('boi'); if (dr1) nl0.rend = dr1; S.draft.lotes.push(nl0); touched(); renderEditor(); var elN = document.querySelector('[data-lot="' + (S.draft.lotes.length - 1) + '"]'); if (elN) elN.scrollIntoView({ block: 'start' }); }
       else if (a === 'rm-lot') arm(b, 'Toque de novo para remover', function () { S.draft.lotes.splice(+b.dataset.l, 1); touched(); renderEditor(); });
       else if (a === 'pick') {
         var kd = b.dataset.kind, isP = kd === 'pec';
