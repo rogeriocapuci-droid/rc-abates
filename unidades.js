@@ -6,6 +6,7 @@
     var f = (i.getAttribute('data-f') || '').split('.').pop(), k = i.getAttribute('data-k') || '';
     var cat = (i.getAttribute('data-cat') || '').split(':')[1] || '', b = i.getAttribute('data-bind') || '';
     var kg0 = { u: 'kg', min: 0 }, kg2 = { u: 'kg', min: 2 }, rs = { u: 'R$', min: 2 }, pc = { u: '%', min: 2 };
+    if ((i.getAttribute('data-f') || '').indexOf('p.') === 0) return f === 'pf' ? kg0 : f === 'rend' ? pc : null; /* partes do lote: cabeças, kg e % (o data-p aqui é o número da parte, não preço) */
     if (i.hasAttribute('data-pgp') || cat === 'preco' || b === 'ajuste' || f === 'pcomp' || f === 'pvend' || f === 'liq' || f === 'precoce' || k === 'arroba' || k === 'valor' || i.hasAttribute('data-n') || i.hasAttribute('data-p') || i.hasAttribute('data-cc')) return rs;
     if (i.hasAttribute('data-pgr') || cat === 'rend' || b === 'funrural' || b === 'senar' || f === 'rend' || f === 'pct' || k === 'pct') return pc;
     if (f === 'pf' || f === 'pe') return kg0;

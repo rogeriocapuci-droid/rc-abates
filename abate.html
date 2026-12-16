@@ -970,7 +970,8 @@ input[type="date"] { flex: 1 1 0; }
             '<div class="row3">' + pField(i, n, 'q', 'Cabeças', p.q, { mode: 'numeric', max: 3, c: 'c' }) + pField(i, n, 'pf', 'Peso na fazenda (kg)', p.pf, { w: 1 }) + pField(i, n, 'rend', 'Rendimento %', p.rend, { ph: '52', max: 5, c: 'c' }) + '</div></div>';
         }).join('') +
         (l.partes.length ? '<p class="hint" data-parts="' + i + '"></p>' : '') +
-        (l.partes.length < MAXP ? '<button type="button" class="link r2add" data-act="part-add" data-l="' + i + '">+ Parte do lote com outro rendimento' + (l.partes.length ? ' (' + l.partes.length + ' de ' + MAXP + ')' : '') + '</button>' : '<p class="hint">Máximo de ' + (MAXP + 1) + ' partes por lote.</p>'),
+        (l.partes.length < MAXP ? '<button type="button" class="link r2add" data-act="part-add" data-l="' + i + '">+ Parte da mesma categoria com outro rendimento' + (l.partes.length ? ' (' + l.partes.length + ' de ' + MAXP + ')' : '') + '</button>' : '<p class="hint">Máximo de ' + (MAXP + 1) + ' partes por lote.</p>') +
+        (i === n - 1 ? '<button type="button" class="btn" data-act="add-lot">+ Outro lote (outra categoria, ex.: touro)</button>' : ''),
         (l.src ? '<p class="hint" data-rom="' + i + '"></p>' : '') + '<div class="sec after"><h4>Conferir no abate <small>marque o que conferir</small></h4><div class="lembs">' + lemb + '</div></div>') +
       blk(2, 'Peso de entrada', 'com sequência e curral',
         '<div class="grid">' + field(i, 'pe', 'Peso de entrada (kg, total)', l.pe, { w: 1 }) + '</div>' +
