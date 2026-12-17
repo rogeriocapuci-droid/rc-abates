@@ -1144,6 +1144,8 @@ input[type="date"] { flex: 1 1 0; }
   async function closeEditor() {
     await finishCurrent();
     clearTimeout(S.timer);
+    /* se a data do abate foi corrigida, o app acompanha para o dia novo */
+    if (S.draft && S.draft.data && S.draft.data !== S.date) { S.date = S.draft.data; renderHeader(); deriveDay(); }
     S.draft = null; S.openId = null; S.dirty = false; S.isNew = false;
     renderEditor(); renderList(); setView('list');
   }
@@ -1290,7 +1292,7 @@ input[type="date"] { flex: 1 1 0; }
     /* Corrigir a data de um abate já lançado: grava com a data nova e o app passa a mostrar o dia novo, com o pecuarista aberto */
     $('#editPane').addEventListener('change', async function (e) {
       var t = e.target; if (!t || t.dataset.f !== 'data' || !S.draft) return;
-      var v = t.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v === S.draft.data) { t.value = S.draft.data; return; }
+      var v = t.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { t.value = S.draft.data; return; }
       var id = S.draft.id; S.draft.data = v; S.dirty = true;
       var ra = S.all.find(function (x) { return x.id === id; }); if (ra) ra.data = v;
       clearTimeout(S.timer); await flush();
@@ -1324,7 +1326,15 @@ input[type="date"] { flex: 1 1 0; }
     var ed = $('#editPane');
     ed.addEventListener('input', function (e) {
       var t = e.target, f = t.dataset.f;
-      if (!f || !S.draft || f === 'data') return; /* a data é tratada no evento change */
+      if (!f || !S.draft) return;
+      if (f === 'data') { /* data do abate: grava assim que o valor muda (no iPhone o evento change nem sempre dispara) */
+        if (/^\d{4}-\d{2}-\d{2}$/.test(t.value) && t.value !== S.draft.data) {
+          S.draft.data = t.value;
+          var ra0 = S.all.find(function (x) { return x.id === S.draft.id; }); if (ra0) ra0.data = t.value;
+          touched();
+        }
+        return;
+      }
       var D = S.draft;
       if (f === 'qtd' || f === 'pf' || f === 'rend' || f.indexOf('p.') === 0 || f === 'prec' || f.indexOf('cur.') === 0) { var cv = clean(f, t.value); if (cv !== t.value) t.value = cv; }
       if (f === 'name') { D.pecuarista = t.value; S.q.pec = t.value; S.open.pec = true; updateSug('pec'); }
