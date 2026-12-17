@@ -1010,7 +1010,8 @@ input[type="date"] { flex: 1 1 0; }
     if (!ed.querySelector('#pec')) { S.q = { pec: '', frig: '' }; S.open = { pec: false, frig: false }; }
     ed.innerHTML =
       '<div class="edtop"><button type="button" class="btn back" data-act="back">‹ Lista</button><button type="button" class="link danger" data-act="del">Excluir pecuarista</button></div>' +
-      '<div class="cartao"><label class="f"><span>Frigorífico</span><input id="frig" name="frigorifico-lancamento" data-f="frig" type="text" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="' + esc(D.frigorifico) + '" placeholder="Nome do frigorífico"></label>' +
+      '<div class="cartao"><label class="f"><span>Data do abate</span><input id="datab" data-f="data" type="date" value="' + esc(D.data) + '"></label>' +
+      '<label class="f"><span>Frigorífico</span><input id="frig" name="frigorifico-lancamento" data-f="frig" type="text" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="' + esc(D.frigorifico) + '" placeholder="Nome do frigorífico"></label>' +
       '<div class="sug" id="sugf"></div>' +
       '<label class="f"><span>Pecuarista</span><input id="pec" name="pecuarista-lancamento" data-f="name" type="text" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" value="' + esc(D.pecuarista) + '" placeholder="Nome do pecuarista"></label>' +
       '<div class="sug" id="sug"></div>' + (RCX() ? '<button type="button" class="btn rbtn" data-act="rom-open">Trazer pesos do romaneio</button>' : '') + '</div>' +
@@ -1286,6 +1287,15 @@ input[type="date"] { flex: 1 1 0; }
     $('#next').addEventListener('click', function () { changeDate(shiftDate(S.date, 1)); });
     $('#today').addEventListener('click', function () { changeDate(todayStr()); });
     $('#date').addEventListener('change', function (e) { if (e.target.value) changeDate(e.target.value); });
+    /* Corrigir a data de um abate já lançado: grava com a data nova e o app passa a mostrar o dia novo, com o pecuarista aberto */
+    $('#editPane').addEventListener('change', async function (e) {
+      var t = e.target; if (!t || t.dataset.f !== 'data' || !S.draft) return;
+      var v = t.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v === S.draft.data) { t.value = S.draft.data; return; }
+      var id = S.draft.id; S.draft.data = v; S.dirty = true;
+      var ra = S.all.find(function (x) { return x.id === id; }); if (ra) ra.data = v;
+      clearTimeout(S.timer); await flush();
+      S.date = v; renderHeader(); deriveDay(); toast('Data do abate alterada para ' + isoBR(v));
+    });
     $('#add').addEventListener('click', newRecord);
     document.querySelector('.tabs').addEventListener('click', async function (e) {
       var b = e.target.closest('[data-tab]');
@@ -1314,7 +1324,7 @@ input[type="date"] { flex: 1 1 0; }
     var ed = $('#editPane');
     ed.addEventListener('input', function (e) {
       var t = e.target, f = t.dataset.f;
-      if (!f || !S.draft) return;
+      if (!f || !S.draft || f === 'data') return; /* a data é tratada no evento change */
       var D = S.draft;
       if (f === 'qtd' || f === 'pf' || f === 'rend' || f.indexOf('p.') === 0 || f === 'prec' || f.indexOf('cur.') === 0) { var cv = clean(f, t.value); if (cv !== t.value) t.value = cv; }
       if (f === 'name') { D.pecuarista = t.value; S.q.pec = t.value; S.open.pec = true; updateSug('pec'); }
