@@ -966,10 +966,52 @@ function renderMini() {
   $('#mini').innerHTML = `<span><b>${nf0.format(c.cab)}</b> cab</span><span><b>${nf0.format(c.peso)}</b> kg</span><span class="liq">Líquido <b>${c.liquido ? brl(c.liquido) : '—'}</b></span>`;
 }
 
+/* ---------- Peso total do caminhão (só o total na balança, sem pesar animal por animal) ---------- */
+function ptCalc(l) {
+  const P = K.pt || {}, total = Math.round(num(P.total)), rows = [];
+  CATS.forEach(k => { const r = (P.rows || {})[k] || {}, n = Math.round(num(r.n)), m = num(r.m); if (n > 0) rows.push({ k, n, m }); });
+  if (!(total > 0)) return { rows, ok: false, msg: 'Digite o peso total (kg).' };
+  if (!rows.length) return { rows, ok: false, msg: 'Informe as cabeças de cada categoria.' };
+  if (rows.length > 1 && rows.some(r => !(r.m > 0))) return { rows, ok: false, msg: 'Informe a média (kg) de cada categoria para repartir o total.' };
+  const raw = rows.map(r => rows.length === 1 ? 1 : r.n * r.m), soma = raw.reduce((a, b) => a + b, 0);
+  let usado = 0;
+  rows.forEach((r, i) => { r.w = i === rows.length - 1 ? total - usado : Math.round(total * raw[i] / soma); usado += r.w; r.media = r.w / r.n; });
+  return { rows, ok: true, total };
+}
+function ptPrev(l) {
+  const c = ptCalc(l);
+  return c.ok ? c.rows.map(r => `<span class="chip c-${r.k}">${esc(l.cats[r.k].sigla)}</span> ${nf0.format(r.n)} cab · <b>${nf0.format(r.w)} kg</b> · média ${nf1.format(r.media)}`).join('<br>') : `<span class="muted">${esc(c.msg)}</span>`;
+}
+function ptHtml(l) {
+  const P = K.pt;
+  if (!P || !P.open) return `<div class="row"><button class="btn alt" data-act="ptopen" style="flex:1">⚖ Peso total do caminhão</button></div>`;
+  const multi = l.fazendas.length > 1, faz = P.faz && l.fazendas.some(z => z.id === P.faz) ? P.faz : fazAtual(l);
+  return `<div class="card" id="ptbox"><div class="cathead"><b>⚖ Peso total do caminhão</b><button class="flagbtn" data-act="ptclose" style="margin-left:auto">Fechar</button></div>
+    <p class="muted small" style="margin:4px 0 10px">Use quando só deu para pesar o caminhão inteiro. Informe as cabeças e a média estimada de cada categoria: o app reparte o total entre elas.</p>
+    <label class="pct" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b>Peso total</b><input inputmode="numeric" data-pt="total" value="${esc(P.total || '')}" placeholder="kg" style="flex:1;font-size:18px" aria-label="Peso total em kg"><em>kg</em></label>
+    ${multi ? `<label class="pct" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b>Fazenda</b><select data-pt="faz" style="flex:1">${l.fazendas.map(z => `<option value="${z.id}"${z.id === faz ? ' selected' : ''}>${esc(z.nome || 'Sem nome')}</option>`).join('')}</select></label>` : ''}
+    ${CATS.map(k => { const r = (P.rows || {})[k] || {}; return `<div class="row" style="gap:8px;align-items:center;margin-bottom:6px;flex-wrap:nowrap"><span class="chip c-${k}" style="min-width:64px;text-align:center">${esc(l.cats[k].nome)}</span><input inputmode="numeric" data-pt="n:${k}" value="${esc(r.n || '')}" placeholder="cab" style="width:30%" aria-label="Cabeças ${esc(l.cats[k].nome)}"><input inputmode="decimal" data-pt="m:${k}" value="${esc(r.m || '')}" placeholder="média kg" style="width:36%" aria-label="Média kg ${esc(l.cats[k].nome)}"></div>`; }).join('')}
+    <div class="small" id="ptprev" style="margin:8px 0">${ptPrev(l)}</div>
+    <div class="row"><button class="btn" data-act="ptlancar" style="flex:1">Lançar peso total</button></div></div>`;
+}
+function ptLancar() {
+  const l = cur(), c = ptCalc(l); if (!c.ok) { toast(c.msg); return; }
+  const faz = K.pt.faz && l.fazendas.some(z => z.id === K.pt.faz) ? K.pt.faz : fazAtual(l);
+  /* lançar de novo no mesmo caminhão substitui o lançamento anterior de peso total daquela fazenda */
+  l.folhas.forEach(f => { f.cells = f.cells.filter(x => !(x.pt && (x.fz || f.faz) === faz)); });
+  let f = getFolha(l, K.folha) || l.folhas[l.folhas.length - 1];
+  c.rows.forEach(r => {
+    if (f.cells.length >= 80) { f = { id: uid(), faz: f.faz, colFaz: (f.colFaz || []).slice(), rend: {}, cells: [] }; l.folhas.push(f); K.folha = f.id; }
+    f.cells.push({ w: r.w, cat: r.k, n: r.n, flag: false, fz: faz, pt: 1 });
+  });
+  K.pt = null; K.sel = null; save(); renderFolhas(); renderDock(); renderMini();
+  toast('Peso total lançado');
+}
+
 function renderFolhas() {
   const l = cur();
   const multi = l.fazendas.length > 1;
-  $('#pane').innerHTML = `<div id="folhas">${l.folhas.map((f, fi) => folhaHtml(l, f, fi, multi)).join('')}</div>
+  $('#pane').innerHTML = `${ptHtml(l)}<div id="folhas">${l.folhas.map((f, fi) => folhaHtml(l, f, fi, multi)).join('')}</div>
     <div class="row"><button class="btn alt" data-act="novafolha" style="flex:1">+ Nova folha</button></div>`;
 }
 function folhaHtml(l, f, fi, multi) {
@@ -1022,6 +1064,7 @@ function folhaHtml(l, f, fi, multi) {
 
 function renderDock() {
   const l = cur(); const d = $('#dock'); if (!d) return;
+  if (K.pt && K.pt.open) { d.innerHTML = ''; setDock(false); return; } /* peso total usa o teclado do aparelho */
   let where;
   if (K.sel) {
     const f = getFolha(l, K.sel.folha), p = cellPos(K.sel.idx);
@@ -1828,6 +1871,9 @@ document.addEventListener('click', ev => {
     case 'unskip': { const f = getFolha(l, t.dataset.folha); let j = +t.dataset.idx; while (j > 0 && f.cells[j - 1].skip) j--; if (f.cells.slice(j).every(c => c.skip)) { f.cells.splice(j); save(); renderFolhas(); renderDock(); } else toast('Já há pesos depois deste espaço'); break; }
     case 'fazmodo': { l.fazModo = t.dataset.v; if (l.fazModo === 'col') { l.folhas.forEach(f => { f.colFaz = [0, 1, 2, 3].map(c => f.cells[c * 20] ? (f.cells[c * 20].fz || f.faz) : ((f.colFaz && f.colFaz[c]) || f.faz)); }); } save(); renderDados(); break; }
     case 'desc': l.useFun = t.dataset.v.includes('F'); l.useSen = t.dataset.v.includes('S'); save(); renderFech(); renderMini(); break;
+    case 'ptopen': { const l0 = cur(); const ex = {}; let tot = 0, fz0 = null; l0.folhas.forEach(f => f.cells.forEach(x => { if (x.pt) { ex[x.cat] = { n: (ex[x.cat] ? +ex[x.cat].n : 0) + x.n, m: '' }; tot += x.w; fz0 = x.fz || f.faz; } })); K.pt = { open: true, total: tot ? String(tot) : '', rows: ex, faz: fz0 }; renderFolhas(); renderDock(); { const b = $('#ptbox'); if (b) b.scrollIntoView({ block: 'start' }); } break; }
+    case 'ptclose': K.pt = null; renderFolhas(); renderDock(); break;
+    case 'ptlancar': ptLancar(); break;
     case 'usar': K.folha = t.dataset.folha; K.sel = null; K.buf = ''; renderFolhas(); renderDock(); break;
     case 'novafolha': { const last = getFolha(l, K.folha) || l.folhas[l.folhas.length - 1]; const f = { id: uid(), faz: last.faz, colFaz: (last.colFaz || []).slice(), rend: {}, cells: [] }; l.folhas.push(f); K.folha = f.id; K.sel = null; save(); renderFolhas(); renderDock(); const el = document.querySelector('[data-folhabox="' + f.id + '"]'); if (el) el.scrollIntoView({ block: 'start' }); break; }
     case 'addfaz': l.fazendas.push({ id: uid(), nome: '' }); save(); renderDados(); break;
@@ -1852,6 +1898,9 @@ document.addEventListener('input', ev => {
     else l.cats[k][f] = f === 'rend' ? num(t.value) : t.value;
     save(); renderMini(); }
   else if (t.dataset.fazrend) { const [zid, k] = t.dataset.fazrend.split(':'); l.fazRend = l.fazRend || {}; l.fazRend[zid] = l.fazRend[zid] || {}; if (t.value.trim() === '') delete l.fazRend[zid][k]; else l.fazRend[zid][k] = num(t.value); save(); renderMini(); }
+  else if (t.dataset.pt) { const P = K.pt; if (!P) return; const [a, k] = t.dataset.pt.split(':');
+    if (a === 'total') P.total = t.value; else if (a === 'faz') P.faz = t.value; else { P.rows = P.rows || {}; P.rows[k] = P.rows[k] || {}; P.rows[k][a] = t.value; }
+    const pv = $('#ptprev'); if (pv) pv.innerHTML = ptPrev(l); }
   else if (t.dataset.folhapct) { const [fid, k] = t.dataset.folhapct.split(':'); const f = getFolha(l, fid); if (t.value.trim() === '') delete f.rend[k]; else f.rend[k] = num(t.value); save(); renderMini(); }
 });
 document.addEventListener('change', ev => {
