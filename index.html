@@ -464,7 +464,23 @@ p { margin: 0 0 10px; line-height: 1.4; }
 
   var t0 = 'emb'; try { t0 = localStorage.getItem(TK) || 'emb'; } catch (e) {}
   go(t0);
-  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    var t0pg = Date.now(), tinha = !!navigator.serviceWorker.controller, jaRecarregou = false;
+    /* versão nova assumiu o app: se acabou de abrir, recarrega sozinho; se já está em uso, avisa com um botão */
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!tinha || jaRecarregou) return; jaRecarregou = true;
+      if (Date.now() - t0pg < 15000) { location.reload(); return; }
+      var b = document.createElement('button'); b.textContent = 'Nova versão pronta — toque para atualizar';
+      b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99999;padding:14px;border:0;border-radius:12px;background:#1d5c34;color:#fff;font:600 16px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.3)';
+      b.onclick = function () { location.reload(); }; document.body.appendChild(b);
+    });
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        reg.update().catch(function () {});
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) reg.update().catch(function () {}); });
+      }).catch(function () {});
+    });
+  }
 })();
 </script>
 </body></html>
