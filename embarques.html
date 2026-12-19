@@ -969,28 +969,36 @@ function renderMini() {
 /* ---------- Peso total do caminhão (só o total na balança, sem pesar animal por animal) ---------- */
 function ptCalc(l) {
   const P = K.pt || {}, total = Math.round(num(P.total)), rows = [];
-  CATS.forEach(k => { const r = (P.rows || {})[k] || {}, n = Math.round(num(r.n)), m = num(r.m); if (n > 0) rows.push({ k, n, m }); });
-  if (!(total > 0)) return { rows, ok: false, msg: 'Digite o peso total (kg).' };
-  if (!rows.length) return { rows, ok: false, msg: 'Informe as cabeças de cada categoria.' };
-  if (rows.length > 1 && rows.some(r => !(r.m > 0))) return { rows, ok: false, msg: 'Informe a média (kg) de cada categoria para repartir o total.' };
-  const raw = rows.map(r => rows.length === 1 ? 1 : r.n * r.m), soma = raw.reduce((a, b) => a + b, 0);
-  let usado = 0;
-  rows.forEach((r, i) => { r.w = i === rows.length - 1 ? total - usado : Math.round(total * raw[i] / soma); usado += r.w; r.media = r.w / r.n; });
-  return { rows, ok: true, total };
+  CATS.forEach(k => { const r = (P.rows || {})[k] || {}, n = Math.round(num(r.n)), w = Math.round(num(r.w)); if (n > 0 || w > 0) rows.push({ k, n, w }); });
+  if (!rows.length) return { rows, ok: false, msg: 'Informe a quantidade e o peso de cada categoria.' };
+  if (rows.some(r => !(r.n > 0))) return { rows, ok: false, msg: 'Informe a quantidade (cabeças) de cada categoria.' };
+  const sem = rows.filter(r => !(r.w > 0));
+  if (sem.length > 1) return { rows, ok: false, msg: 'Informe o peso de todas as categorias (ou deixe só uma em branco e digite o peso total do caminhão).' };
+  if (sem.length === 1) {
+    const outros = rows.reduce((a, r) => a + (r.w > 0 ? r.w : 0), 0), resto = total - outros;
+    if (!(total > 0)) return { rows, ok: false, msg: 'Digite o peso total do caminhão ou o peso desta categoria.' };
+    if (!(resto > 0)) return { rows, ok: false, msg: 'O peso total do caminhão tem que ser maior que a soma das outras categorias.' };
+    sem[0].w = resto; sem[0].calc = true;
+  } else if (total > 0 && total !== rows.reduce((a, r) => a + r.w, 0)) {
+    return { rows, ok: false, msg: 'A soma dos pesos (' + nf0.format(rows.reduce((a, r) => a + r.w, 0)) + ' kg) não bate com o total do caminhão (' + nf0.format(total) + ' kg).' };
+  }
+  rows.forEach(r => { r.media = r.w / r.n; });
+  return { rows, ok: true, total: rows.reduce((a, r) => a + r.w, 0) };
 }
 function ptPrev(l) {
   const c = ptCalc(l);
-  return c.ok ? c.rows.map(r => `<span class="chip c-${r.k}">${esc(l.cats[r.k].sigla)}</span> ${nf0.format(r.n)} cab · <b>${nf0.format(r.w)} kg</b> · média ${nf1.format(r.media)}`).join('<br>') : `<span class="muted">${esc(c.msg)}</span>`;
+  const lin = c.rows.filter(r => r.n > 0 && r.w > 0).map(r => `<span class="chip c-${r.k}">${esc(l.cats[r.k].sigla)}</span> ${nf0.format(r.n)} cab · <b>${nf0.format(r.w)} kg</b> · média <b>${nf1.format(r.w / r.n)} kg</b>`);
+  return (c.ok ? lin.join('<br>') + `<br><b>Total: ${nf0.format(c.total)} kg</b>` : lin.join('<br>') + (lin.length ? '<br>' : '') + `<span class="muted">${esc(c.msg)}</span>`);
 }
 function ptHtml(l) {
   const P = K.pt;
   if (!P || !P.open) return `<div class="row"><button class="btn alt" data-act="ptopen" style="flex:1">⚖ Peso total do caminhão</button></div>`;
   const multi = l.fazendas.length > 1, faz = P.faz && l.fazendas.some(z => z.id === P.faz) ? P.faz : fazAtual(l);
   return `<div class="card" id="ptbox"><div class="cathead"><b>⚖ Peso total do caminhão</b><button class="flagbtn" data-act="ptclose" style="margin-left:auto">Fechar</button></div>
-    <p class="muted small" style="margin:4px 0 10px">Use quando só deu para pesar o caminhão inteiro. Informe as cabeças e a média estimada de cada categoria: o app reparte o total entre elas.</p>
-    <label class="pct" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b>Peso total</b><input inputmode="numeric" data-pt="total" value="${esc(P.total || '')}" placeholder="kg" style="flex:1;font-size:18px" aria-label="Peso total em kg"><em>kg</em></label>
+    <p class="muted small" style="margin:4px 0 10px">Use quando só deu para pesar o caminhão inteiro. Informe a quantidade e o peso de cada categoria; a média é calculada. Se só tiver o peso do caminhão, deixe uma categoria sem peso e digite o total acima: ela fica com o que sobrar.</p>
+    <label class="pct" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b>Total do caminhão</b><input inputmode="numeric" data-pt="total" value="${esc(P.total || '')}" placeholder="kg" style="flex:1;font-size:18px" aria-label="Peso total em kg"><em>kg</em></label>
     ${multi ? `<label class="pct" style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b>Fazenda</b><select data-pt="faz" style="flex:1">${l.fazendas.map(z => `<option value="${z.id}"${z.id === faz ? ' selected' : ''}>${esc(z.nome || 'Sem nome')}</option>`).join('')}</select></label>` : ''}
-    ${CATS.map(k => { const r = (P.rows || {})[k] || {}; return `<div class="row" style="gap:8px;align-items:center;margin-bottom:6px;flex-wrap:nowrap"><span class="chip c-${k}" style="min-width:64px;text-align:center">${esc(l.cats[k].nome)}</span><input inputmode="numeric" data-pt="n:${k}" value="${esc(r.n || '')}" placeholder="cab" style="width:30%" aria-label="Cabeças ${esc(l.cats[k].nome)}"><input inputmode="decimal" data-pt="m:${k}" value="${esc(r.m || '')}" placeholder="média kg" style="width:36%" aria-label="Média kg ${esc(l.cats[k].nome)}"></div>`; }).join('')}
+    ${CATS.map(k => { const r = (P.rows || {})[k] || {}; return `<div class="row" style="gap:8px;align-items:center;margin-bottom:6px;flex-wrap:nowrap"><span class="chip c-${k}" style="min-width:64px;text-align:center">${esc(l.cats[k].nome)}</span><input inputmode="numeric" data-pt="n:${k}" value="${esc(r.n || '')}" placeholder="cab" style="width:30%" aria-label="Cabeças ${esc(l.cats[k].nome)}"><input inputmode="decimal" data-pt="w:${k}" value="${esc(r.w || '')}" placeholder="peso kg" style="width:36%" aria-label="Peso total kg ${esc(l.cats[k].nome)}"></div>`; }).join('')}
     <div class="small" id="ptprev" style="margin:8px 0">${ptPrev(l)}</div>
     <div class="row"><button class="btn" data-act="ptlancar" style="flex:1">Lançar peso total</button></div></div>`;
 }
@@ -1871,7 +1879,7 @@ document.addEventListener('click', ev => {
     case 'unskip': { const f = getFolha(l, t.dataset.folha); let j = +t.dataset.idx; while (j > 0 && f.cells[j - 1].skip) j--; if (f.cells.slice(j).every(c => c.skip)) { f.cells.splice(j); save(); renderFolhas(); renderDock(); } else toast('Já há pesos depois deste espaço'); break; }
     case 'fazmodo': { l.fazModo = t.dataset.v; if (l.fazModo === 'col') { l.folhas.forEach(f => { f.colFaz = [0, 1, 2, 3].map(c => f.cells[c * 20] ? (f.cells[c * 20].fz || f.faz) : ((f.colFaz && f.colFaz[c]) || f.faz)); }); } save(); renderDados(); break; }
     case 'desc': l.useFun = t.dataset.v.includes('F'); l.useSen = t.dataset.v.includes('S'); save(); renderFech(); renderMini(); break;
-    case 'ptopen': { const l0 = cur(); const ex = {}; let tot = 0, fz0 = null; l0.folhas.forEach(f => f.cells.forEach(x => { if (x.pt) { ex[x.cat] = { n: (ex[x.cat] ? +ex[x.cat].n : 0) + x.n, m: '' }; tot += x.w; fz0 = x.fz || f.faz; } })); K.pt = { open: true, total: tot ? String(tot) : '', rows: ex, faz: fz0 }; renderFolhas(); renderDock(); { const b = $('#ptbox'); if (b) b.scrollIntoView({ block: 'start' }); } break; }
+    case 'ptopen': { const l0 = cur(); const ex = {}; let tot = 0, fz0 = null; l0.folhas.forEach(f => f.cells.forEach(x => { if (x.pt) { ex[x.cat] = { n: (ex[x.cat] ? +ex[x.cat].n : 0) + x.n, w: (ex[x.cat] ? +ex[x.cat].w : 0) + x.w }; tot += x.w; fz0 = x.fz || f.faz; } })); K.pt = { open: true, total: '', rows: ex, faz: fz0 }; renderFolhas(); renderDock(); { const b = $('#ptbox'); if (b) b.scrollIntoView({ block: 'start' }); } break; }
     case 'ptclose': K.pt = null; renderFolhas(); renderDock(); break;
     case 'ptlancar': ptLancar(); break;
     case 'usar': K.folha = t.dataset.folha; K.sel = null; K.buf = ''; renderFolhas(); renderDock(); break;
